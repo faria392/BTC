@@ -1,0 +1,417 @@
+{
+ "experiment": "E3",
+ "prereg": "docs/PREREG_E3_1H.md",
+ "created_utc": "2026-12-07",
+ "k_cumulative": 129,
+ "k_previous": 99,
+ "alpha_family": 0.05,
+ "dev_cutoff_utc": "2025-12-01T00:00:00Z",
+ "dev_start_utc": "2021-12-08T00:00:00Z",
+ "calendar": {
+  "initial_train_end": "2023-01-01",
+  "test_start": "2023-07-01",
+  "test_end": "2025-12-01",
+  "update": "monthly",
+  "calibration_months": 3,
+  "selection_months": 3,
+  "rolling_train_months": 12,
+  "boundary_rule": "decision T usada em [a,b) se T>=a e T+1h+1h<=b"
+ },
+ "policy": {
+  "payoff_bins": 10,
+  "tau_grid_bps": [
+   0,
+   5,
+   10,
+   20
+  ],
+  "min_trades_selection": 30,
+  "tie_break": "maior tau",
+  "fallback": "caixa no mes se nenhuma tau com media diaria > 0",
+  "side": "long_flat",
+  "holding": "1h fixo, sem extensao",
+  "stops": null
+ },
+ "costs": {
+  "fee_per_side_bps": 10.0,
+  "half_spread_bps": 0.5,
+  "slippage_per_side_bps": 1.0,
+  "primary_round_trip_bps": 23,
+  "conservative_round_trip_bps": 33,
+  "secondary_round_trip_bps": 10
+ },
+ "inference": {
+  "economic_unit": "retorno diario sobre capital (UTC), dias sem trade = 0",
+  "economic_bootstrap": {
+   "type": "circular_block",
+   "block_days": 7,
+   "B": 19999,
+   "seed": 20261207
+  },
+  "predictive_bootstrap": {
+   "type": "circular_block",
+   "block_hours": 168,
+   "B": 9999,
+   "seed": 20261207
+  },
+  "p_value": "(k+1)/(B+1), unilateral",
+  "correction": "Bonferroni K=129",
+  "sensitivity_only": [
+   "blocos 3 e 14 dias",
+   "Newey-West HAC"
+  ]
+ },
+ "primary_pair": [
+  "C06",
+  "C03"
+ ],
+ "configurations": [
+  {
+   "id": "C01",
+   "base": "ref_nat",
+   "target": "binary",
+   "model": "logistic",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C02",
+   "base": "ref_nat",
+   "target": "binary",
+   "model": "xgboost",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C03",
+   "base": "ref_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C04",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "logistic",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C05",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "xgboost",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C06",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1"
+  },
+  {
+   "id": "C07",
+   "base": "ref_mem",
+   "target": "binary",
+   "model": "logistic",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1-estudo2"
+  },
+  {
+   "id": "C08",
+   "base": "ref_mem",
+   "target": "binary",
+   "model": "xgboost",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1-estudo2"
+  },
+  {
+   "id": "C09",
+   "base": "ref_mem",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H1-estudo2"
+  },
+  {
+   "id": "C10",
+   "base": "cand_nat",
+   "target": "three_class",
+   "model": "logistic",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H2"
+  },
+  {
+   "id": "C11",
+   "base": "cand_nat",
+   "target": "three_class",
+   "model": "xgboost",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H2"
+  },
+  {
+   "id": "C12",
+   "base": "cand_nat",
+   "target": "three_class",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H2"
+  },
+  {
+   "id": "C13",
+   "base": "cand_nat",
+   "target": "regression",
+   "model": "zero",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H3"
+  },
+  {
+   "id": "C14",
+   "base": "cand_nat",
+   "target": "regression",
+   "model": "train_mean",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H3"
+  },
+  {
+   "id": "C15",
+   "base": "cand_nat",
+   "target": "regression",
+   "model": "ridge",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H3"
+  },
+  {
+   "id": "C16",
+   "base": "cand_nat",
+   "target": "regression",
+   "model": "xgboost",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H3"
+  },
+  {
+   "id": "C17",
+   "base": "cand_nat",
+   "target": "regression",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H3"
+  },
+  {
+   "id": "C18",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "no_candle",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H4"
+  },
+  {
+   "id": "C19",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "candle_only_plus_clv",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H4"
+  },
+  {
+   "id": "C20",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "no_candle_plus_clv",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H4"
+  },
+  {
+   "id": "C21",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "no_candle_plus_body",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H4"
+  },
+  {
+   "id": "C22",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "no_candle_plus_wicks",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H4"
+  },
+  {
+   "id": "C23",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "logistic",
+   "train_window": "rolling_12m",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H5"
+  },
+  {
+   "id": "C24",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "rolling_12m",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "H5"
+  },
+  {
+   "id": "C25",
+   "base": "ref_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "all_15m",
+   "hypothesis": "treino-todas-linhas-15m"
+  },
+  {
+   "id": "C26",
+   "base": "ref_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 10,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "custo"
+  },
+  {
+   "id": "C27",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 10,
+   "feature_variant": "full",
+   "context_timeframes": [],
+   "train_rows": "hourly",
+   "hypothesis": "custo"
+  },
+  {
+   "id": "C28",
+   "base": "cand_nat",
+   "target": "binary",
+   "model": "lightgbm",
+   "train_window": "expanding",
+   "cost_round_trip_bps": 23,
+   "feature_variant": "full",
+   "context_timeframes": [
+    "4h",
+    "1d"
+   ],
+   "train_rows": "hourly",
+   "hypothesis": "secundaria-contexto"
+  },
+  {
+   "id": "C29",
+   "reserve": true
+  },
+  {
+   "id": "C30",
+   "reserve": true
+  }
+ ]
+}

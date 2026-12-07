@@ -14,7 +14,7 @@ frontend/dist/
 *.tsbuildinfo
 
 # Dados, modelos e resultados locais (grandes e/ou pessoais) — nunca versionar
-data/
+/data/
 *.parquet
 *.sqlite3
 *.joblib

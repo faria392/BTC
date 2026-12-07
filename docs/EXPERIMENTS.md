@@ -82,3 +82,42 @@ só a remoção de "candle" é claramente distinguível. Próximo passo: ablaç�
 2. Timeframes base maiores (1h/4h) melhoram a razão movimento/custo sem perder todo o AUC.
 3. O decaimento do AUC entre folds indica não-estacionariedade; janelas de treino deslizantes podem ajudar.
 4. O custo real do CFD na Mitrade (a medir) define se qualquer uma das anteriores é relevante.
+
+---
+
+## Correções datadas (o texto acima foi preservado como estava)
+
+### 2026-12-07 — auditoria pré-E3 (ver [PREREG_E3_1H.md](PREREG_E3_1H.md), seção 1)
+
+1. **"Holdout final usado: não" é impreciso.** O período reservado foi fixado em 2025-12-01 → 2026-12-31. Os metadados dos
+   12 relatórios mostram teste fora da amostra até 2025-12-08 (13:15 em h=1, 12:45 em h=4, 10:30 em h=16). Logo, ~7,5 dias
+   do período reservado já foram avaliados no E1 e no E2. O holdout era cortado por fração de linhas
+   (`validation/splits.py::holdout_split`), não por data. O artefato `logistic_15m_h1_20261207T034202Z` foi treinado até
+   2026-12-07. Esses fatos foram verificados só com metadados: os resultados desse trecho não foram relidos.
+2. **Venda a descoberto em spot.** As 12 execuções usaram `allow_short=True` (`decision/engine.py`). Os resultados
+   econômicos do E1 e do E2 **não valem** para spot long/flat. Além disso, o backtest estendia posições e o alvo era retorno
+   logarítmico comparado com custo em fração simples.
+3. **Correção de múltiplos testes.** O `p_bonf` das tabelas acima corrige só pelas 15 configurações da execução. Considerando as
+   99 configurações acumuladas, o único resultado "significativo" (sem custo, h=4, p_bonf=0,02, logo p≈0,0013) passaria a p≈0,13.
+   O valor "p≈0" (h=1 sem custo) é arredondamento de exibição: o p-valor mínimo possível com 2000 reamostras é ≈5·10⁻⁴.
+4. **Status dos números acima:** documentados e não reproduzidos. O E3 usa um protocolo corrigido e não os reproduz exatamente.
+
+---
+
+## E3. Base 1h × base 15m, horizonte de 1 hora, spot long/flat (2026-12-07) — pré-registrado
+
+Protocolo, desvios (D1–D8) e resultados completos em [PREREG_E3_1H.md](PREREG_E3_1H.md); números em
+[E3_results_summary.json](E3_results_summary.json). Partição autorizada `[2021-12-08, 2025-12-01)`, fingerprint `c44979502a525c5b`.
+Teste: 2023-07-01 → 2025-11-30, 21.215 decisões hh:00, retreino mensal. Execução válida `E3_399bddb` (commit `399bddb`).
+
+**Contador acumulado de configurações: 129** (99 anteriores + 30 orçadas no manifesto do E3: 28 executadas, a reserva C29
+usada na reexecução após o defeito D6 e a C30 não usada. K é fixo em 129 por pré-registro.)
+
+- **Econômico:** **0 operações em todas as 28 configurações**, a 23 bps e também a 10 bps. Os testes econômicos
+  ficaram degenerados. No melhor grupo (p calibrado ≥ 0,60), o retorno bruto realizado foi de +3,5 bps por hora.
+- **Preditivo:** AUC entre 0,548 e 0,554 em todas as variantes binárias. A comparação primária 1h − 15m (LightGBM) deu
+  ΔAUC = +0,0007, com intervalo ajustado [−0,0073; +0,0091]: equivalente dentro de ±0,01.
+- **H2:** sem ganho. **H3:** nenhum regressor supera zero ou a média, e as magnitudes são superestimadas (inclinação de 0,33 a 0,55).
+  **H4:** pavios e `clv` carregam o efeito do grupo candle (+0,004 de AUC, nominal), mas sem passar α/129.
+  **H5:** a janela móvel não ajuda. O AUC cai ~0,01/ano, sem causa identificável.
+- **Decisão:** nenhuma configuração aprovada. O holdout não foi aberto e não há paper trading.
