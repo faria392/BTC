@@ -4,6 +4,7 @@ import { usd } from "../lib/format";
 import { scenarioResults } from "../lib/scenarios";
 import { PredictionPanel } from "./PredictionPanel";
 import { MultiTimeframe } from "./MultiTimeframe";
+import { ExtremesPanel } from "./ExtremesPanel";
 import { Card, KindTag, Notice, Stat } from "./ui";
 
 const percent = (n: number, signed = false) => `${signed && n > 0 ? "+" : ""}${(n * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
@@ -37,6 +38,7 @@ export function ForecastWorkspace({ capital, onPrediction }: {
         </div>}
         <OperationCalculator />
       </div>
+      <ExtremesPanel demo={demo} />
       <Card title="Análise de múltiplos timeframes" kind={demo ? "hypothetical" : "forecast"}>
         <p className="mb-4 text-sm text-ink-300">{demo ? "Exemplo fictício de leitura simultânea. Nenhum destes percentuais foi calculado por um modelo." : "Disponibilidade por intervalo. Cada previsão precisa de um modelo próprio e de candles já fechados."}</p>
         <MultiTimeframe key={demo ? "demo" : "models"} demo={demo} />
