@@ -1,0 +1,133 @@
+import { useEffect, useState } from "react";
+import { api, type LivePrediction, type ModelMeta } from "../lib/api";
+import { brt, bps, pct, usd } from "../lib/format";
+import { Card, KindTag, Notice, Stat } from "./ui";
+
+const DECISION = {
+  long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
+  short: { label: "VENDA SIMULADA", cls: "bg-down/15 text-down border-down/40" },
+  flat: { label: "NÃO OPERAR", cls: "bg-ink-800 text-ink-300 border-ink-600" },
+} as const;
+
+export function PredictionPanel({ capital, onPrediction }: { capital: number; onPrediction?: (p: LivePrediction | null) => void }) {
+  const [models, setModels] = useState<ModelMeta[] | null>(null);
+  const [modelId, setModelId] = useState<string>("");
+  const [pred, setPred] = useState<LivePrediction | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    api<ModelMeta[]>("/models")
+      .then((m) => {
+        setModels(m);
+        if (m.length) setModelId(m[m.length - 1].model_id);
+      })
+      .catch((e: Error) => setErr(e.message));
+  }, []);
+
+  async function run() {
+    if (!modelId) return;
+    setBusy(true);
+    try {
+      const p = await api<LivePrediction>(`/predict/latest?model_id=${encodeURIComponent(modelId)}`, { method: "POST", headers: { "X-BQL-Client": "1" } });
+      setPred(p);
+      onPrediction?.(p);
+      setErr(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const d = pred ? DECISION[pred.decision] : null;
+  return (
+    <Card
+      title="Previsão do modelo"
+      kind="forecast"
+      actions={
+        <div className="flex items-center gap-2">
+          <select
+            className="max-w-48 rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs"
+            value={modelId}
+            onChange={(e) => setModelId(e.target.value)}
+          >
+            {models?.map((m) => (
+              <option key={m.model_id} value={m.model_id}>
+                {m.model_name} · {m.spec.interval} h{m.spec.horizon}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={run}
+            disabled={!modelId || busy}
+            className="rounded bg-forecast/20 px-2.5 py-1 text-xs font-medium text-forecast hover:bg-forecast/30 disabled:opacity-40"
+          >
+            {busy ? "calculando…" : "Prever agora"}
+          </button>
+        </div>
+      }
+    >
+      {err && <Notice tone="error">{err}</Notice>}
+      {models && !models.length && (
+        <Notice tone="warn">
+          Nenhum modelo treinado. Rode <code>btcquant train --model logistic</code> depois de validar a configuração com{" "}
+          <code>btcquant experiment</code>.
+        </Notice>
+      )}
+      {!pred && !err && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
+      {pred && d && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className={`rounded border px-3 py-1 text-sm font-bold tracking-wide ${d.cls}`}>{d.label}</span>
+            <span className="text-xs text-ink-400">
+              {pred.model_name} · {pred.interval} · horizonte {pred.horizon} candle(s)
+            </span>
+          </div>
+          <p className="text-sm text-ink-300">{pred.reason}.</p>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Stat label="Prob. alta" value={pct(pred.p_up, 1)} tone={pred.p_up >= 0.5 ? "up" : "down"} />
+            <Stat label="Prob. queda" value={pct(pred.p_down, 1)} />
+            <Stat label="Movimento previsto" value={pct(pred.mu, 3, true)} hint={bps(pred.mu)} />
+            <Stat label="Intervalo de previsão" value="indisponível" tone="muted" hint="regressão quantílica: fase 2" />
+            <Stat label="Retorno bruto est." value={pct(pred.expected_gross_return, 3)} kind="hypothetical" />
+            <Stat label="Custo ida+volta" value={pct(pred.cost_round_trip, 3)} hint={bps(pred.cost_round_trip)} kind="hypothetical" />
+            <Stat
+              label="Retorno líquido est."
+              value={pct(pred.expected_net_return, 3, true)}
+              tone={pred.expected_net_return > 0 ? "up" : "muted"}
+              kind="hypothetical"
+            />
+            <Stat
+              label={`Resultado esperado (US$ ${usd(capital, 0)} fictícios)`}
+              value={pred.decision === "flat" ? "0,00" : usd(capital * pred.expected_net_return)}
+              hint="valor esperado do modelo, não garantido"
+              kind="hypothetical"
+            />
+            <Stat label="Preço de referência" value={usd(pred.reference_close)} hint="fechamento do candle da decisão" kind="observed" />
+          </div>
+          <div className="grid grid-cols-1 gap-1 text-xs text-ink-400 sm:grid-cols-2">
+            <span>Decisão em: {brt(pred.decision_time)} BRT</span>
+            <span>Janela termina: {brt(pred.exit_time)} BRT</span>
+          </div>
+          <div className="rounded border border-ink-700 bg-ink-850 p-3 text-xs text-ink-400">
+            <div className="mb-1 flex items-center gap-2 font-semibold text-ink-300">
+              Qualidade e limitações <KindTag kind="historical" />
+            </div>
+            <ul className="list-disc space-y-0.5 pl-4">
+              {pred.limitations.map((l) => (
+                <li key={l}>{l}</li>
+              ))}
+              <li>
+                {pred.validated_by_report
+                  ? `Configuração validada no relatório ${pred.validated_by_report} — consulte a evidência em Backtesting.`
+                  : "Modelo sem relatório de validação associado: trate como não validado."}
+              </li>
+              <li>Esta previsão NÃO é registrada no paper trading (use btcquant paper para registros imutáveis).</li>
+            </ul>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}

@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --color-ink-950: #0b0e14;
+  --color-ink-900: #10141c;
+  --color-ink-850: #141924;
+  --color-ink-800: #1a2030;
+  --color-ink-700: #252d40;
+  --color-ink-600: #36405a;
+  --color-ink-400: #7d879e;
+  --color-ink-300: #a3acc0;
+  --color-ink-100: #e4e8f0;
+  --color-up: #26a69a;
+  --color-down: #ef5350;
+  /* tipos de informação: observado / previsão / hipotético / histórico */
+  --color-observed: #e4e8f0;
+  --color-forecast: #a78bfa;
+  --color-hypothetical: #f5b041;
+  --color-historical: #5dade2;
+}
+
+html, body, #root { height: 100%; }
+body { @apply bg-ink-950 text-ink-100 font-sans antialiased; }
+.num { font-variant-numeric: tabular-nums; @apply font-mono; }
