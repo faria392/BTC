@@ -342,9 +342,145 @@ ordens reais) só se o holdout confirmar. Se nada for aprovado, o E3 termina com
    em "Resultados". O commit dá rastreabilidade da ordem dos eventos, mas não prova sozinho que não houve análises anteriores
    (as análises anteriores conhecidas estão listadas na seção 1).
 
-## Resultados
+## Resultados (2026-12-07)
 
-*(vazio até a execução)*
+### Rastreabilidade
+
+| Item | Valor |
+|---|---|
+| Pré-registro publicado (antes da implementação) | `683d1054d6941a4a20b4aa8b651e1866326a7166` |
+| Implementação congelada antes da 1ª execução real | `d51dbd7c3704936e6db1d489f5af64cf9f9d06a0` (execução `E3_d51dbd7`, 15 falhas; ver D6) |
+| Código da execução válida | `399bddbda436aa0eaee809aa93c3497d0111d589` (execução `E3_399bddb`) |
+| Manifesto (sha256, LF) | `2ffc789d4401a2bbf8666729a6eed461415f7b5c72245d0cdf341b460a08f4dd` |
+| Partição autorizada (fingerprint) | `c44979502a525c5b`: 139.579 candles de 15m, 2021-12-08 00:00 → 2025-11-30 23:45 |
+| Registro de tentativas | `docs/E3_attempts.jsonl` (56 linhas: 28 da execução falha + 28 da válida) |
+| Resumo numérico | `docs/E3_results_summary.json`; completo em `data/reports/E3/E3_399bddb/` (fora do Git) |
+
+O commit dá rastreabilidade da ordem dos eventos, mas não prova sozinho a ausência de análises anteriores. As
+análises anteriores conhecidas estão listadas na seção 1, inclusive a violação 1.4.
+
+**Amostra:** 21.215 decisões hh:00 no teste (2023-07-01 → 2025-11-30 22:00). Exclusões no teste: **0**. As
+exclusões por validade (lacuna de 2023-03-24 e aquecimentos) caíram todas antes do teste. No período inteiro, 34.592
+de 34.894 decisões hh:00 eram válidas na interseção. As 13 configurações que já tinham terminado em `E3_d51dbd7`
+reproduziram **bit a bit** em `E3_399bddb`.
+
+### Resultado econômico: **nenhuma operação em nenhuma das 28 configurações**
+
+- **Custo de 23 bps:** em nenhum dos 29 meses, e em nenhuma configuração, o melhor decil de escore do bloco de
+  calibração teve retorno médio realizado acima de 23 bps. O maior `g(s) − c` no teste ficou entre −6 e −12 bps,
+  então a regra nunca disparou.
+- **Custo de 10 bps (C26, C27):** houve candidatos no bloco de seleção em 2 ou 3 meses (até 259 trades), mas com média
+  diária ≤ 0. A seleção automática deixou a política em caixa em todos os 29 meses.
+- Consequência: as séries diárias são identicamente zero. Os testes econômicos e as comparações pareadas de P&L ficam
+  **degenerados** (sem p-valor, sem limite inferior), e o MDE por trade não existe.
+- **Faixas pré-definidas** (retorno simples realizado se tivesse operado; C06):
+
+  | p calibrado | n | bruto (bps) | líquido a 23 bps (bps) |
+  |---|---|---|---|
+  | < 0,50 | 9.476 | −0,3 | −23,3 |
+  | 0,50–0,55 | 6.603 | +0,6 | −22,4 |
+  | 0,55–0,60 | 3.713 | +2,2 | −20,8 |
+  | ≥ 0,60 | 1.423 | **+3,5** | −19,5 |
+
+  Por tercil de volatilidade, o bruto foi de +0,1, +0,9 e +2,1 bps. A ordenação existe (monotônica), mas o melhor grupo
+  rende uma ordem de grandeza menos que o custo. Os 194 instantes com `g − c ≥ 0` a 10 bps (C27) renderam +7,6 e +5,4
+  bps brutos, ou −2,4 e −4,6 bps líquidos.
+
+### Métricas preditivas (teste, 21.215 h)
+
+| Config. | AUC | log loss cal. | Brier cal. (base 0,2499) | ECE cal. |
+|---|---|---|---|---|
+| C01 REF-nat logística | 0,5502 | 0,6894 | 0,2481 | 0,006 |
+| C02 REF-nat XGBoost | 0,5531 | 0,6893 | 0,2481 | 0,011 |
+| C03 REF-nat LightGBM | 0,5509 | 0,6896 | 0,2482 | 0,010 |
+| C04 CAND-nat logística | 0,5519 | 0,6896 | 0,2482 | 0,006 |
+| C05 CAND-nat XGBoost | 0,5512 | 0,6896 | 0,2482 | 0,013 |
+| **C06 CAND-nat LightGBM** | **0,5516** | 0,6894 | 0,2481 | 0,010 |
+| C07 REF-mem logística | 0,5481 | 0,6901 | 0,2485 | 0,003 |
+| C08 REF-mem XGBoost | 0,5506 | 0,6896 | 0,2482 | 0,010 |
+| C09 REF-mem LightGBM | 0,5484 | 0,6900 | 0,2484 | 0,012 |
+| C25 REF-nat todas as linhas | 0,5540 | 0,6891 | 0,2480 | 0,013 |
+| C28 CAND + 4h/1d | 0,5525 | 0,6892 | 0,2480 | 0,010 |
+
+**Comparações pareadas** (mesmas horas e mesmos rótulos; bootstrap em blocos de 168 h, B = 9.999; intervalo ajustado
+bilateral no nível α = 0,05/129):
+
+| Par | ΔAUC | IC95% | Intervalo ajustado | p unilateral | Δlog loss ×10⁴ (+ = A melhor) | Classificação |
+|---|---|---|---|---|---|---|
+| **C06 − C03 (primária)** | **+0,0007** | [−0,0041; +0,0055] | [−0,0073; +0,0091] | 0,38 | +1,7 | **equivalente (±0,01)** |
+| C04 − C01 | +0,0017 | [−0,0021; +0,0055] | [−0,0046; +0,0085] | 0,18 | −1,7 | equivalente |
+| C05 − C02 | −0,0019 | [−0,0063; +0,0025] | [−0,0094; +0,0055] | 0,80 | −3,0 | equivalente |
+| C06 − C09 (estudo 2) | +0,0032 | [−0,0013; +0,0077] | [−0,0051; +0,0109] | 0,085 | +6,3 | inconclusivo |
+| C04 − C07 (estudo 2) | +0,0039 | [−0,0006; +0,0084] | [−0,0043; +0,0115] | 0,045 | +5,4 | inconclusivo |
+| C05 − C08 (estudo 2) | +0,0006 | [−0,0034; +0,0045] | [−0,0061; +0,0072] | 0,38 | +0,8 | equivalente |
+| C25 − C03 | +0,0031 | [−0,0007; +0,0069] | [−0,0035; +0,0093] | 0,052 | +4,9 | — |
+| C28 − C06 | +0,0009 | [−0,0019; +0,0035] | [−0,0035; +0,0058] | 0,27 | +2,0 | — |
+
+"Equivalente" segue o critério pré-registrado: o intervalo ajustado cabe em ±0,01. Isso **não** significa
+igualdade. Uma diferença de até ~0,01 de AUC continua sem resolução.
+
+**H2 (3 classes):** nenhuma operação, igual ao binário. O AUC de P(alta relevante) foi de 0,643 a 0,659, mas isso
+reflete sobretudo **volatilidade**: movimentos acima de 23 bps são mais frequentes em horas voláteis. O AUC de direção,
+com P(alta) − P(queda), foi de 0,545 a 0,551, sem ganho sobre o binário. Frequência das classes no teste: queda
+relevante 21,8%, irrelevante 54,6%, alta relevante 23,6%.
+
+**H3 (magnitude):**
+
+| Modelo | skill MSE vs zero | vs média | IC de Spearman | inclinação r~μ̂ | \|μ̂\| médio (bps) | ΔMSE vs zero (bps², IC95%) |
+|---|---|---|---|---|---|---|
+| C15 Ridge | +0,0005 | +0,0005 | 0,043 | 0,55 | 2,4 | +1,2 [−3,1; +5,5], p = 0,29 |
+| C16 XGBoost | −0,0005 | −0,0005 | 0,044 | 0,46 | 2,4 | −1,2 [−15,6; +11,6], p = 0,55 |
+| C17 LightGBM | −0,0033 | −0,0032 | 0,038 | 0,33 | 3,1 | −8,1 [−18,6; +2,1], p = 0,94 |
+
+Nenhum regressor supera a previsão zero ou a média do treino. A ordenação é fraca mas positiva (IC ≈ 0,04). As
+magnitudes são **superestimadas**: as inclinações ficam entre 0,33 e 0,55, abaixo de 1. No C17, o decil superior prevê
++9,6 bps e realiza +5,2. O movimento absoluto médio é de 31,8 bps.
+
+**H4 (geometria, LightGBM, pareado):**
+
+| Contraste | ΔAUC | IC95% | intervalo ajustado | p | Leitura |
+|---|---|---|---|---|---|
+| G0 completo − sem candle (C06 − C18) | +0,0042 | [+0,0010; +0,0074] | [−0,0012; +0,0093] | 0,0048 | nominal; **não** passa α/129 |
+| sem candle + pavios − sem candle (C22 − C18) | +0,0045 | [+0,0014; +0,0075] | [−0,0009; +0,0096] | 0,0031 | nominal; não passa |
+| sem candle + `clv` − sem candle (C20 − C18) | +0,0035 | [+0,0007; +0,0063] | [−0,0011; +0,0083] | 0,0082 | nominal; não passa |
+| sem candle + `body_frac` − sem candle (C21 − C18) | −0,0015 | [−0,0034; +0,0005] | [−0,0047; +0,0019] | 0,93 | sem ganho |
+| só candle + `clv` − completo (C19 − C06) | −0,0122 | [−0,0180; −0,0063] | [−0,0224; −0,0027] | 1,00 | só a geometria é **pior** (o intervalo ajustado exclui 0) |
+
+Leitura exploratória: pavios e posição do fechamento (2 graus de liberdade) recuperam quase todo o efeito do grupo, e o
+corpo sozinho não recupera nada. Nenhum desses ganhos passa a correção acumulada, então H4 é **inconclusivo**, como previsto em 3.8.
+
+**H5 (estabilidade):** janela móvel de 12 meses × expansiva: ΔAUC −0,0003 (logística) e −0,0026 (LightGBM), Δlog loss
+negativo nos dois, ou seja, sem melhora. Tendência do AUC mensal (29 meses, descritiva):
+C06 de 0,559 (primeiros 12 meses) para 0,546 (últimos 12), ≈ −0,009/ano. C24 (móvel) de 0,562 para 0,537, ≈ −0,017/ano.
+Diagnósticos (D7): o AUC mensal oscila entre 0,52 e 0,58. Ele quase não se relaciona com a deriva média das features
+(PSI; r = 0,16), com o movimento absoluto do mês (r = −0,24) ou com a taxa de alta (r = 0,01). A deriva é dominada por
+`vol_96` e `atr_pct` (PSI até 9,4 em 2023-07, quando a volatilidade estava muito abaixo do treino). A calibração mensal
+ficou estável (ECE de 0,01 a 0,055). O erro absoluto da magnitude (C17) é praticamente igual ao da previsão zero em
+todos os meses. **Não há base para atribuir a queda a overfitting ou a uma mudança de regime específica.** Com 29
+pontos ruidosos, a própria tendência é incerta.
+
+### Respostas
+
+1. **A base de 1h acrescentou informação em relação à configuração anterior?** Não detectável. Na comparação primária
+   (C06 − C03), ΔAUC = +0,0007, com intervalo ajustado [−0,0073; +0,0091]: **equivalente dentro de ±0,01**. Com memória
+   equivalente (estudo 2), as diferenças a favor da 1h (+0,003 a +0,004) são nominais e inconclusivas.
+2. **Melhoria apenas preditiva ou também econômica?** Nenhuma das duas foi demonstrada. A economia não pôde ser
+   avaliada como melhoria porque nenhuma configuração, nem a de 1h nem a de 15m, operou.
+3. **Sobreviveu a custos, dependência temporal e múltiplos testes?** Não há melhoria a sobreviver. O sinal direcional
+   existe (AUC ≈ 0,55 em todas as variantes, de forma consistente com o E1). Mas, enquanto o retorno horário médio do
+   período é ≈ +0,6 bps (drift), o grupo de maior probabilidade rende +3,5 bps brutos, contra um custo de 23 bps. Nenhum contraste passa α/129.
+4. **Há evidência suficiente para avançar a paper trading?** **Não.** Nenhuma configuração satisfez o critério 1
+   (todas ficaram "sem operações"). Pelo pré-registro, o holdout **não** é aberto e o E3 termina aqui com resultado
+   negativo do ponto de vista econômico e inconclusivo ou equivalente do ponto de vista preditivo.
+
+### Limitações específicas deste resultado
+
+- "Sem operações" decorre da política pré-registrada (payoff calibrado no bloco anterior, exigindo retorno > custo).
+  Uma regra mais permissiva operaria, mas, pelas faixas acima, com líquido negativo em todas elas.
+- O efeito mínimo de interesse (2 bps) não pôde ser testado economicamente. O resultado econômico é "sem operações",
+  e não "edge = 0 demonstrado".
+- O período de teste é o mesmo já explorado no E1. A equivalência preditiva vale para jul/2023 → nov/2025, numa
+  única exchange e com custos supostos, não medidos.
 
 ## Desvios
 
@@ -389,6 +525,14 @@ executor e a análise só tinham rodado sobre séries sintéticas.
   coerente. A reexecução consome a reserva C29 e **K continua 129**. As 13 configurações que já tinham terminado são
   determinísticas (mesmas sementes e dados). A igualdade das previsões entre as duas execuções será verificada e reportada.
   A execução `E3_d51dbd7` e suas linhas em `E3_attempts.jsonl` ficam preservadas.
+- **D7 (implementação tardia de análise descritiva), 2026-12-07.** Os diagnósticos mensais do H5 previstos em 3.5 (PSI,
+  frequência de classes, ECE e erro de magnitude por mês) **não estavam implementados** na análise congelada. Foram
+  escritos depois da execução (`research/e3_diagnostics.py`), já com as métricas agregadas vistas. São só
+  descritivos e não alteram nenhum critério. A escolha da estatística de deriva (PSI com 10 faixas pelos decis do treino) e
+  das correlações reportadas foi feita nesse momento, e por isso merece desconto.
+- **D8 (registro), 2026-12-07.** A seção 3.5 previa avaliar, para H1–H5, a "política resultante". Como nenhuma
+  configuração operou, todas as comparações econômicas pareadas ficaram degeneradas (diferença diária identicamente
+  zero) e foram reportadas assim, sem substituir a regra por outra mais permissiva.
 
 ## Histórico
 
