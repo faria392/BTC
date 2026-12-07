@@ -348,7 +348,34 @@ ordens reais) só se o holdout confirmar. Se nada for aprovado, o E3 termina com
 
 ## Desvios
 
-*(nenhum)*
+Todos os itens abaixo foram registrados em 2026-12-07, **antes da primeira execução com dados reais**. Até então, o
+executor e a análise só tinham rodado sobre séries sintéticas.
+
+- **D1 (correção de descrição; protocolo inalterado).** A seção 3.2 dizia que, na REF-mem, `zscore`, `dist_sma` e
+  `vwap_dev` "coincidem" com a candidata em hh:00. Um teste mostrou que só os **retornos** e o `vwap_dev` coincidem.
+  `zscore` e `dist_sma` usam médias e desvios de fechamentos amostrados a cada 15m, que diferem dos amostrados a cada 1h.
+- **D2 (aplicação da correção 4).** A partição tem 2 candles com fechamento antecipado (incidentes da Binance):
+  2021-12-24 04:45, que fechou 5,6 s antes, e 2023-03-24 12:30. Somam-se 5 candles com volume zero (2023-03-24 11:30–12:30)
+  e 5 ausentes (2023-03-24 12:45–13:45). Os inválidos são tratados como ausentes. O carregador marca esses candles
+  (`valid`), em vez de recusar o arquivo. Continua recusando período reservado, desalinhamento, duplicatas e OHLC
+  inconsistente.
+- **D3 (correção de descrição; protocolo inalterado).** As features de 1 candle (`range_pct`, geometria e `taker_buy_ratio`)
+  continuam com 1 candle na REF-mem, conforme a regra "todas as janelas ×4". A afirmação de que a geometria "não tem
+  equivalente" é imprecisa: um agregado de 4 candles de 15m reproduziria exatamente o candle de 1h. Esse agregado
+  é a própria representação da candidata, então não foi usado.
+- **D4 (detalhes de implementação não fixados no texto e fixados agora):**
+  - (a) O conjunto comum de exclusão é a interseção das validades de CAND-nat, REF-nat e REF-mem. A C28 exige também o contexto válido e é comparada à C06 na sua própria interseção.
+  - (b) Não há separação entre meses de teste consecutivos, coerente com a seção 3.3.
+  - (c) O IC da expectância por trade usa blocos de 24 trades e é descritivo. A decisão usa a série diária.
+  - (d) O custo de equilíbrio é aproximado pela expectância bruta média por trade.
+  - (e) A C25 treina em todas as decisões de 15m válidas pelo critério da REF-nat.
+  - (f) A saída atrasada é o `open` em T+1h15m.
+  - (g) As sensibilidades de bloco de 3 e 14 dias usam B = 4.999 e só servem como sensibilidade.
+  - (h) Os tercis de volatilidade vêm do `vol_20` horário nas horas válidas anteriores a 2023-01-01.
+  - (i) No H2, o AUC é reportado para P(alta relevante) e para P(alta) − P(queda) contra a direção.
+  - (j) Na comparação preditiva H1, o ΔAUC usa probabilidades brutas (a calibração monotônica não altera o AUC), e Δlog loss e ΔBrier usam probabilidades calibradas.
+- **D5.** As configurações de referência (C01–C03, C07–C09, C25, C26) não têm "referência própria". Para elas, o critério 2
+  não se aplica. Se passarem nos critérios 1 e 3–6, o resultado será reportado como "referência passa", não como aprovação da base 1h.
 
 ## Histórico
 
