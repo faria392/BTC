@@ -48,6 +48,13 @@ def test_touches_block(start, end, expected):
     assert touches_block(start, end) is expected
 
 
+def test_deviation_d1_releases_only_live_display():
+    import btcquant.blocked as b
+    assert b.LIVE_DISPLAY_RELEASED is True  # desvio D1, decisão do usuário em 2026-12-07
+    assert b.live_allowed(pd.Timestamp("2026-12-07T12:00Z"))
+    assert b.block_active(pd.Timestamp("2026-12-07T12:00Z"))  # pesquisa continua bloqueada
+
+
 @pytest.fixture
 def client(tmp_path, monkeypatch):
     fetch_dev_partition(tmp_path, client=FakeClient(_rows("2025-11-30T20:00:00Z", 16)),
@@ -72,6 +79,7 @@ def client(tmp_path, monkeypatch):
 
     monkeypatch.setattr(api_main, "BinanceClient", NoNetwork)
     monkeypatch.setattr(api_main, "block_active", lambda now=None: True)
+    monkeypatch.setattr(api_main, "live_allowed", lambda now=None: False)  # sem o desvio D1
     return TestClient(api_main.create_app(Settings(data_dir=tmp_path)))
 
 

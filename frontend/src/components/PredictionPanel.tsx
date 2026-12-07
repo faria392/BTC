@@ -3,7 +3,7 @@ import { api, type LivePrediction, type ModelMeta } from "../lib/api";
 import { brt, bps, pct, usd } from "../lib/format";
 import { Card, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
-import { BLOCK_MESSAGE, blockActive } from "../lib/blocked";
+import { BLOCK_MESSAGE, LIVE_DEVIATION_NOTE, blockActive, liveAllowed } from "../lib/blocked";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -40,7 +40,7 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
     return () => window.clearTimeout(timer);
   }, [pred, onPrediction]);
 
-  const blocked = blockActive();
+  const blocked = !liveAllowed();
 
   async function run() {
     if (!modelId || blocked) return;
@@ -96,6 +96,7 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
       }
     >
       {blocked && <Notice tone="warn">{BLOCK_MESSAGE}</Notice>}
+      {!blocked && blockActive() && <Notice tone="warn">{LIVE_DEVIATION_NOTE}</Notice>}
       {err && <Notice tone="error">{err}</Notice>}
       {models && !models.length && (
         <Notice tone="warn">

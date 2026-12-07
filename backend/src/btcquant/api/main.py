@@ -21,9 +21,8 @@ from ..blocked import (
     BLOCK_END,
     BLOCK_START,
     MESSAGE,
-    BlockedPeriodError,
-    assert_live_allowed,
     block_active,
+    live_allowed,
     touches_block,
 )
 from ..config import Settings, get_settings
@@ -87,7 +86,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {
             "status": "ok", "version": __version__, "real_orders": False,
             "blocked_period": {"start": BLOCK_START.isoformat(), "end_exclusive": BLOCK_END.isoformat(),
-                               "active": block_active(), "data_cutoff": DEV_CUTOFF.isoformat()},
+                               "active": block_active(), "data_cutoff": DEV_CUTOFF.isoformat(),
+                               "live_display_released": live_allowed()},
         }
 
     @app.get("/api/data/series")
@@ -172,11 +172,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/api/predict/latest", dependencies=[Depends(require_client_header)])
     def predict(model_id: str) -> dict:
-        # Primeiro: carregar o modelo ou consultar candles atuais já seria usar o período bloqueado.
-        try:
-            assert_live_allowed()
-        except BlockedPeriodError as exc:
-            raise HTTPException(423, str(exc)) from exc
+        # Consulta candles atuais: só se a exibição ao vivo estiver liberada (desvio D1 do E4).
+        if not live_allowed():
+            raise HTTPException(423, MESSAGE)
         if not REPORT_ID.match(model_id):
             raise HTTPException(400, "id inválido")
         path = s.models_dir / f"{model_id}.joblib"

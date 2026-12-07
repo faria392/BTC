@@ -9,7 +9,7 @@
  * - detecção de dados parados (sem mensagens por tempo demais).
  */
 
-import { BLOCK_END_MS, BlockedPeriodError, assertLiveAllowed } from "./blocked";
+import { BLOCK_END_MS, BlockedPeriodError, LIVE_DISPLAY_RELEASED, assertLiveAllowed } from "./blocked";
 
 export const INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h"] as const;
 export type Interval = (typeof INTERVALS)[number];
@@ -75,8 +75,9 @@ export async function syncClock(): Promise<void> {
 export async function fetchKlines(interval: Interval, opts: { startTime?: number; limit?: number } = {}): Promise<Bar[]> {
   assertLiveAllowed();
   const limit = opts.limit ?? 1000;
-  // Nunca pede candles do período bloqueado, nem depois que ele termina.
-  const start = Math.max(opts.startTime ?? Date.now() - limit * INTERVAL_MS[interval], BLOCK_END_MS);
+  // Sem o desvio D1, nunca pede candles do período bloqueado, nem depois que ele termina.
+  const wanted = opts.startTime ?? Date.now() - limit * INTERVAL_MS[interval];
+  const start = LIVE_DISPLAY_RELEASED ? wanted : Math.max(wanted, BLOCK_END_MS);
   const params = new URLSearchParams({ symbol: SYMBOL, interval, limit: String(limit), startTime: String(start) });
   const r = await fetch(`${REST}/api/v3/klines?${params}`, { signal: AbortSignal.timeout(15000) });
   if (r.status === 429 || r.status === 418) throw new Error(`Limite da Binance (HTTP ${r.status})`);

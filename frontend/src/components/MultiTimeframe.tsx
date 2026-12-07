@@ -3,7 +3,7 @@ import { api, type LivePrediction, type ModelMeta } from "../lib/api";
 import { brt } from "../lib/format";
 import { horizonLabel } from "../lib/scenarios";
 import { Notice, Table } from "./ui";
-import { BLOCK_MESSAGE, blockActive } from "../lib/blocked";
+import { BLOCK_MESSAGE, LIVE_DEVIATION_NOTE, blockActive, liveAllowed } from "../lib/blocked";
 
 const frames = ["1m", "5m", "15m", "30m", "1h", "4h"];
 const examples = [0.55, 0.68, 0.72, 0.61, 0.48, 0.38];
@@ -36,7 +36,7 @@ export function MultiTimeframe({ demo }: { demo: boolean }) {
     return () => { controller.abort(); request.current?.abort(); request.current = null; };
   }, [demo]);
 
-  const blocked = blockActive();
+  const blocked = !liveAllowed();
 
   async function update() {
     if (blocked) return;
@@ -75,6 +75,7 @@ export function MultiTimeframe({ demo }: { demo: boolean }) {
   return <div className="space-y-3">
     {!demo && <>
       {blocked && <Notice tone="warn">{BLOCK_MESSAGE}</Notice>}
+      {!blocked && blockActive() && <Notice tone="warn">{LIVE_DEVIATION_NOTE}</Notice>}
       {error && <Notice tone="warn">{error}</Notice>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-xs text-ink-400">Selecione um modelo para cada intervalo disponível. O cálculo usa o endpoint de candles fechados; não treina modelos, não consulta o holdout de pesquisa e não combina probabilidades.</p>

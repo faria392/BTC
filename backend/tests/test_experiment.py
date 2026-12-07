@@ -55,7 +55,7 @@ def api(tmp_path, monkeypatch):
     # Lógica genérica da API com dados sintéticos de 2024: simula o fim do bloqueio.
     # O comportamento durante o bloqueio é testado em test_blocked.py.
     monkeypatch.setattr(api_main, "block_active", lambda now=None: False)
-    monkeypatch.setattr(api_main, "assert_live_allowed", lambda now=None: None)
+    monkeypatch.setattr(api_main, "live_allowed", lambda now=None: True)
     s = Settings(data_dir=tmp_path)
     report, preds = run_experiment(make_candles(3000, seed=6), _cfg())
     save_report(report, preds, s.reports_dir)

@@ -4,7 +4,7 @@ import { ForecastWorkspace } from "../components/ForecastWorkspace";
 import { Card, Notice, Stat } from "../components/ui";
 import { INTERVALS, type Bar, type FeedStatus, type Interval } from "../lib/binance";
 import { brt, brtTime, pct, usd } from "../lib/format";
-import { BLOCK_MESSAGE, blockActive } from "../lib/blocked";
+import { BLOCK_MESSAGE, LIVE_DEVIATION_NOTE, blockActive, liveAllowed as liveAllowedNow } from "../lib/blocked";
 import { REPLAY_INTERVALS } from "../lib/replay";
 import type { LivePrediction } from "../lib/api";
 
@@ -14,8 +14,8 @@ export function Market({ capital }: { capital: number }) {
   const [last, setLast] = useState<{ bar: Bar; at: number; prevClose?: number } | null>(null);
   const [plan, setPlan] = useState<PlanLines | null>(null);
   const [predInterval, setPredInterval] = useState<string | null>(null);
-  const liveAllowed = !blockActive();
-  const [source, setSource] = useState<"replay" | "live">("replay");
+  const liveAllowed = liveAllowedNow();
+  const [source, setSource] = useState<"replay" | "live">(liveAllowed ? "live" : "replay");
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState(1000);
   const [stepToken, setStepToken] = useState(0);
@@ -101,6 +101,7 @@ export function Market({ capital }: { capital: number }) {
           </Notice>
         )}
         {!liveAllowed && <Notice tone="warn">{BLOCK_MESSAGE}</Notice>}
+        {live && blockActive() && <Notice tone="warn">{LIVE_DEVIATION_NOTE}</Notice>}
         <Notice>
           Este gráfico mostra BTC/USDT spot da Binance. O CFD de Bitcoin da Mitrade é outro instrumento: preço, spread, financiamento
           overnight e execução diferem.

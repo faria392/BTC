@@ -7,6 +7,18 @@ export const BLOCK_END_MS = Date.UTC(2027, 0, 1); // 2027-01-01T00:00Z, exclusiv
 
 export const blockActive = (now: number = Date.now()) => now < BLOCK_END_MS;
 
+/**
+ * Desvio D1 (decisão do usuário, 2026-12-07): gráfico ao vivo e previsão ao vivo do modelo existente liberados
+ * durante o bloqueio. Pesquisa, relatórios E1/E2 e paper trading continuam bloqueados.
+ */
+export const LIVE_DISPLAY_RELEASED = true;
+export const liveAllowed = (now: number = Date.now(), released: boolean = LIVE_DISPLAY_RELEASED) =>
+  released || !blockActive(now);
+
+export const LIVE_DEVIATION_NOTE =
+  "Exibição ao vivo liberada por decisão sua (desvio D1, 07/12/2026), dentro do período reservado de 01/12/2025 a 31/12/2026. " +
+  "Ver esses dados reduz o valor desse período como teste nunca visto. O modelo direcional não tem vantagem líquida demonstrada.";
+
 export const BLOCK_MESSAGE =
   "Período bloqueado de 01/12/2025 a 31/12/2026: dados ao vivo e previsões ao vivo ficam desativados até 01/01/2027. " +
   "Disponível: reprodução histórica de candles anteriores a 01/12/2025 e demonstrações sintéticas.";
@@ -17,6 +29,6 @@ export class BlockedPeriodError extends Error {
   }
 }
 
-export function assertLiveAllowed(now: number = Date.now()): void {
-  if (blockActive(now)) throw new BlockedPeriodError();
+export function assertLiveAllowed(now: number = Date.now(), released: boolean = LIVE_DISPLAY_RELEASED): void {
+  if (!liveAllowed(now, released)) throw new BlockedPeriodError();
 }

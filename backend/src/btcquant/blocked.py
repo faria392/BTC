@@ -23,6 +23,11 @@ BLOCK_START = DEV_CUTOFF  # 2025-12-01T00:00Z, inclusivo
 BLOCK_END = pd.Timestamp("2027-01-01T00:00:00Z")  # exclusivo
 LIVE_FEATURES_EARLIEST = pd.Timestamp("2027-01-29T00:00:00Z")
 
+# Desvio D1 (decisão do usuário, 2026-12-07): liberar a EXIBIÇÃO ao vivo — gráfico da Binance e previsão
+# ao vivo do modelo direcional existente — durante o bloqueio. Pesquisa (treino, calibração, normalização,
+# seleção, avaliação), relatórios E1/E2, paper trading e comandos da CLI continuam bloqueados.
+LIVE_DISPLAY_RELEASED = True
+
 MESSAGE = (
     "Período bloqueado de 01/12/2025 a 31/12/2026: esta função consultaria dados desse período e está "
     "desativada até 01/01/2027. Use a reprodução histórica (candles anteriores a 01/12/2025)."
@@ -46,6 +51,11 @@ def assert_live_allowed(now: datetime | pd.Timestamp | None = None) -> None:
     """Recusa qualquer consulta a dados atuais enquanto o bloqueio estiver ativo."""
     if block_active(now):
         raise BlockedPeriodError(MESSAGE)
+
+
+def live_allowed(now: datetime | pd.Timestamp | None = None) -> bool:
+    """Exibição ao vivo (gráfico e previsão do modelo existente) permitida? Ver desvio D1."""
+    return LIVE_DISPLAY_RELEASED or not block_active(now)
 
 
 def touches_block(start: object | None, end: object | None) -> bool:

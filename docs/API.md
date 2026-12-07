@@ -12,7 +12,7 @@ Nenhum endpoint envia ordens. Nenhum endpoint aceita dados para treino. POSTs ex
 | GET | `/api/experiments` | Lista de relatórios; os que usam o período bloqueado vêm com `blocked: true` e sem métricas |
 | GET | `/api/experiments/{id}` | Relatório completo; **423** se usar o período bloqueado (durante o bloqueio) |
 | GET | `/api/models` | Artefatos treinados; `blocked: true` se treinados com o período bloqueado |
-| POST | `/api/predict/latest?model_id=...` | Previsão para o último candle fechado (busca dados frescos na Binance). **Não** grava no ledger. **423** até 2027-01-01 |
+| POST | `/api/predict/latest?model_id=...` | Previsão para o último candle fechado (busca dados frescos na Binance). **Não** grava no ledger. Liberado pelo desvio D1 (sem ele, **423** até 2027-01-01) |
 | GET | `/api/paper/predictions?limit=200&model_id=` | Registros do ledger com resultado, se liquidado. **423** até 2027-01-01 |
 | GET | `/api/paper/summary?starting_capital=10000` | Métricas prospectivas por modelo + verificação da cadeia de hashes. **423** até 2027-01-01 |
 
@@ -54,4 +54,7 @@ Enquanto `agora < 2027-01-01`: a API nunca abre `data/raw` (que contém o perío
 dados atuais ou artefatos com o período respondem **423**; a CLI recusa `fetch`, `quality`, `experiment`, `train` e `paper`
 (código de saída 2); o frontend não conecta na Binance (`binance.ts` lança `BlockedPeriodError` antes de qualquer requisição) e
 o gráfico usa a reprodução histórica. Depois do bloqueio, `fetchKlines` nunca pede candles anteriores a 2027-01-01.
+
+**Desvio D1 (2026-12-07, decisão do usuário):** gráfico ao vivo e `POST /api/predict/latest` liberados durante o bloqueio
+(`LIVE_DISPLAY_RELEASED`). O restante acima continua valendo. Ver `docs/PREREG_E4_EXTREMES.md`, seção "Desvios".
 

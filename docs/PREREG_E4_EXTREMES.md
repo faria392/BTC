@@ -365,7 +365,20 @@ definida" como regra de apresentação; (11) revisão visual com dados sintétic
 
 ## Desvios
 
-*(nenhum)*
+### D1 — Exibição ao vivo liberada durante o bloqueio (2026-12-07, decisão do usuário)
+
+- **O que mudou:** o usuário decidiu liberar o **gráfico ao vivo** (Binance) e a **previsão ao vivo do modelo direcional existente**
+  ("Prever agora" e "Atualizar selecionados"), dentro do período de 2025-12-01 a 2026-12-31. Isso contraria a seção 0 ("não será
+  flexibilizada"); a decisão posterior do usuário prevalece e fica registrada aqui. Implementação: `LIVE_DISPLAY_RELEASED` em
+  `btcquant/blocked.py` e `frontend/src/lib/blocked.ts`.
+- **O que continua bloqueado:** qualquer uso do período no E4 (treino, calibração, normalização, seleção, avaliação, retreino); relatórios
+  do E1/E2; paper trading (registraria e avaliaria operações no período); `fetch`, `quality`, `experiment`, `train` e `paper` na CLI.
+  O código do E4 continua lendo só a partição autorizada.
+- **Consequência:** o usuário passa a ver preços e previsões do período reservado. Ele deixa de ser um teste "nunca visto" para quem decide.
+  A avaliação única do E4 nesse período (seção 0) vira **confirmação com ressalva** e será reportada assim. **[decisão pendente]** designar
+  um período de confirmação limpo, por exemplo a partir de 2027-01-01, antes de qualquer avaliação.
+- O modelo usado no "Prever agora" (`logistic_15m_h1_20261207T034202Z`) foi treinado até 2026-12-07 e não tem vantagem líquida demonstrada
+  (E1/E3). A interface mantém esse aviso.
 
 ## Histórico
 
