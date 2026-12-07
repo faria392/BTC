@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { LineChart } from "../components/LineChart";
-import { PredictionPanel } from "../components/PredictionPanel";
+import { ForecastWorkspace } from "../components/ForecastWorkspace";
 import { useReport } from "../components/ReportPicker";
 import { Card, Notice, Pending, Stat, Table } from "../components/ui";
 import type { PaperRow, PaperSummary, QualityResponse } from "../lib/api";
@@ -15,7 +15,7 @@ export function Dashboard({ capital }: { capital: number }) {
   const anySig = r?.models.some((m) => (m.by_cost[prof]?.pvalue_bonferroni ?? 1) < 0.05 && (m.by_cost[prof]?.expectancy_net ?? 0) > 0);
   return (
     <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-      <PredictionPanel capital={capital} />
+      <div className="xl:col-span-2"><ForecastWorkspace capital={capital} /></div>
       <div className="space-y-3">
         <Card title="Estado da pesquisa (último experimento)" kind="historical">
           {!r ? (
@@ -230,3 +230,4 @@ export function Settings({ capital, setCapital }: { capital: number; setCapital:
     </div>
   );
 }
+

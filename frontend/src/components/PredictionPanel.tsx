@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, type LivePrediction, type ModelMeta } from "../lib/api";
 import { brt, bps, pct, usd } from "../lib/format";
 import { Card, KindTag, Notice, Stat } from "./ui";
+import { horizonLabel } from "../lib/scenarios";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -15,28 +16,48 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
   const [pred, setPred] = useState<LivePrediction | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    api<ModelMeta[]>("/models")
+    const controller = new AbortController();
+    api<ModelMeta[]>("/models", { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) })
       .then((m) => {
+        if (controller.signal.aborted) return;
         setModels(m);
         if (m.length) setModelId(m[m.length - 1].model_id);
       })
-      .catch((e: Error) => setErr(e.message));
+      .catch((e: Error) => { if (!controller.signal.aborted) setErr(e.message); });
+    return () => { controller.abort(); request.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    setExpired(false);
+    if (!pred) return;
+    const delay = Math.max(0, Date.parse(pred.exit_time) - Date.now());
+    const timer = window.setTimeout(() => { setExpired(true); onPrediction?.(null); }, Math.min(delay, 2147483647));
+    return () => window.clearTimeout(timer);
+  }, [pred, onPrediction]);
 
   async function run() {
     if (!modelId) return;
     setBusy(true);
+    setPred(null);
+    onPrediction?.(null);
+    const controller = new AbortController();
+    request.current?.abort();
+    request.current = controller;
     try {
-      const p = await api<LivePrediction>(`/predict/latest?model_id=${encodeURIComponent(modelId)}`, { method: "POST", headers: { "X-BQL-Client": "1" } });
+      const p = await api<LivePrediction>(`/predict/latest?model_id=${encodeURIComponent(modelId)}`, { method: "POST", headers: { "X-BQL-Client": "1" }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+      if (controller.signal.aborted) return;
+      if (p.model_id !== modelId || !DECISION[p.decision] || !Number.isFinite(p.p_up) || p.p_up < 0 || p.p_up > 1 || !Number.isFinite(Date.parse(p.exit_time))) throw new Error("Previsão inválida ou incompatível com o modelo selecionado.");
       setPred(p);
       onPrediction?.(p);
       setErr(null);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      if (!controller.signal.aborted) setErr(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
@@ -48,9 +69,11 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
       actions={
         <div className="flex items-center gap-2">
           <select
+            aria-label="Modelo de previsão"
+            disabled={busy}
             className="max-w-48 rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs"
             value={modelId}
-            onChange={(e) => setModelId(e.target.value)}
+            onChange={(e) => { setModelId(e.target.value); setPred(null); onPrediction?.(null); }}
           >
             {models?.map((m) => (
               <option key={m.model_id} value={m.model_id}>
@@ -71,24 +94,24 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
       {err && <Notice tone="error">{err}</Notice>}
       {models && !models.length && (
         <Notice tone="warn">
-          Nenhum modelo treinado. Rode <code>btcquant train --model logistic</code> depois de validar a configuração com{" "}
-          <code>btcquant experiment</code>.
+          Nenhum modelo disponível. Use o exemplo fictício para explorar o painel enquanto a pesquisa e a validação dos modelos são concluídas.
         </Notice>
       )}
       {!pred && !err && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
       {pred && d && (
         <div className="space-y-4">
+          {expired && <Notice tone="warn">Previsão expirada. Os valores abaixo são da consulta anterior; atualize antes de explorar um novo cenário.</Notice>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`rounded border px-3 py-1 text-sm font-bold tracking-wide ${d.cls}`}>{d.label}</span>
             <span className="text-xs text-ink-400">
-              {pred.model_name} · {pred.interval} · horizonte {pred.horizon} candle(s)
+              {pred.model_name} · base {pred.interval} · previsão de {horizonLabel(pred.interval, pred.horizon)}
             </span>
           </div>
           <p className="text-sm text-ink-300">{pred.reason}.</p>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Stat label="Prob. alta" value={pct(pred.p_up, 1)} tone={pred.p_up >= 0.5 ? "up" : "down"} />
-            <Stat label="Prob. queda" value={pct(pred.p_down, 1)} />
-            <Stat label="Movimento previsto" value={pct(pred.mu, 3, true)} hint={bps(pred.mu)} />
+            <Stat label="Queda ou estabilidade" value={pct(pred.p_down, 1)} hint="complemento de P(retorno > 0)" />
+            <Stat label="Movimento previsto" value={pct(pred.mu, 3, true)} hint={`${bps(pred.mu)} · retorno logarítmico`} />
             <Stat label="Intervalo de previsão" value="indisponível" tone="muted" hint="regressão quantílica: fase 2" />
             <Stat label="Retorno bruto est." value={pct(pred.expected_gross_return, 3)} kind="hypothetical" />
             <Stat label="Custo ida+volta" value={pct(pred.cost_round_trip, 3)} hint={bps(pred.cost_round_trip)} kind="hypothetical" />
@@ -99,12 +122,15 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
               kind="hypothetical"
             />
             <Stat
-              label={`Resultado esperado (US$ ${usd(capital, 0)} fictícios)`}
+              label={`Resultado estimado (${usd(capital, 0)} USDT fictícios)`}
               value={pred.decision === "flat" ? "0,00" : usd(capital * pred.expected_net_return)}
-              hint="valor esperado do modelo, não garantido"
+              hint="aproximação do modelo, não garantida; sem conversão para reais"
               kind="hypothetical"
             />
-            <Stat label="Preço de referência" value={usd(pred.reference_close)} hint="fechamento do candle da decisão" kind="observed" />
+            <Stat label="Preço de referência" value={`${usd(pred.reference_close)} USDT`} hint="fechamento do candle da decisão" kind="observed" />
+            <Stat label="Take profit experimental" value="Não definido" hint="não inferido da média prevista" />
+            <Stat label="Stop loss experimental" value="Não definido" hint="sem estimativa de perda máxima" />
+            <Stat label="Risco/retorno" value="Indisponível" hint="requer cenários de ganho e perda" />
           </div>
           <div className="grid grid-cols-1 gap-1 text-xs text-ink-400 sm:grid-cols-2">
             <span>Decisão em: {brt(pred.decision_time)} BRT</span>
@@ -120,10 +146,10 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
               ))}
               <li>
                 {pred.validated_by_report
-                  ? `Configuração validada no relatório ${pred.validated_by_report} — consulte a evidência em Backtesting.`
+                  ? `Relatório associado: ${pred.validated_by_report}. A associação não comprova rentabilidade nem validação estatística.`
                   : "Modelo sem relatório de validação associado: trate como não validado."}
               </li>
-              <li>Esta previsão NÃO é registrada no paper trading (use btcquant paper para registros imutáveis).</li>
+              <li>Esta consulta não registra uma operação no paper trading e não envia ordens.</li>
             </ul>
           </div>
         </div>
@@ -131,3 +157,4 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
     </Card>
   );
 }
+
