@@ -20,8 +20,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+# isort: off
+# Windows: o sklearn traz msvcp140.dll >= 14.40 com o nome original. Se o LightGBM for importado antes, ele
+# carrega o msvcp140.dll antigo do sistema (14.32) e quebra com "access violation" ao usar std::mutex
+# (binários MSVC >= 17.10). Importar o sklearn primeiro garante a DLL nova no processo. Não reordenar.
+import sklearn.linear_model  # noqa: F401
 import numpy as np
 from lightgbm import LGBMClassifier, LGBMRegressor
+# isort: on
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler

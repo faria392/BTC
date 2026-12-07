@@ -376,6 +376,19 @@ executor e a análise só tinham rodado sobre séries sintéticas.
   - (j) Na comparação preditiva H1, o ΔAUC usa probabilidades brutas (a calibração monotônica não altera o AUC), e Δlog loss e ΔBrier usam probabilidades calibradas.
 - **D5.** As configurações de referência (C01–C03, C07–C09, C25, C26) não têm "referência própria". Para elas, o critério 2
   não se aplica. Se passarem nos critérios 1 e 3–6, o resultado será reportado como "referência passa", não como aprovação da base 1h.
+- **D6 (defeito de código; usa a reserva C29), 2026-12-07.** A primeira execução real (`E3_d51dbd7`, commit `d51dbd7`)
+  teve **15 de 28 configurações falhando**: todas as que usam LightGBM (C03, C06, C09, C12, C17–C22, C24–C28). O erro foi
+  `OSError: access violation reading 0x0` em `LGBM_DatasetSetField`. Causa: no Windows, quando o LightGBM é importado
+  antes do sklearn, ele carrega o `msvcp140.dll` do sistema (14.32, de 2022). Esse DLL é incompatível com binários
+  MSVC ≥ 17.10. O sklearn traz o 14.51 com o nome original, e o E1 funcionou porque o importava antes. As falhas ocorreram
+  na primeira chamada de ajuste, **antes de qualquer previsão**: nenhum resultado dessas configurações existiu ou foi visto.
+  As outras 13 configurações terminaram; o executor só imprimiu status, segundos e nº de trades, e todas tiveram 0 trades.
+  Nenhuma métrica, gráfico ou análise dessa execução foi calculado ou lido.
+  Correção: importar o sklearn antes do LightGBM (`research/e3.py`, `models/registry.py`) e um teste de regressão.
+  **Reexecução:** as 28 configurações rodam de novo, num novo `run_id` e no commit da correção, como uma única execução
+  coerente. A reexecução consome a reserva C29 e **K continua 129**. As 13 configurações que já tinham terminado são
+  determinísticas (mesmas sementes e dados). A igualdade das previsões entre as duas execuções será verificada e reportada.
+  A execução `E3_d51dbd7` e suas linhas em `E3_attempts.jsonl` ficam preservadas.
 
 ## Histórico
 

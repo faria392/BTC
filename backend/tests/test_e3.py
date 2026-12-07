@@ -124,3 +124,13 @@ def test_mean_test_never_zero_and_coherent():
     assert (res["p_one_sided"] < 0.05 / 129) == (res["lb_adj"] > 0)
     # com B pequeno o p mínimo (1/(B+1)) não alcança α/129: por isso B = 19.999 (achado J)
     assert 1 / 2000 > 0.05 / 129 > 1 / 20000
+
+
+@pytest.mark.parametrize("target", ["binary", "three_class", "regression"])
+def test_lightgbm_and_xgboost_fit(target):
+    """Regressão: no Windows o LightGBM quebrava conforme a ordem de importação (ver nota em e3.py)."""
+    rng = np.random.default_rng(0)
+    X, r = rng.normal(size=(3000, 6)), rng.normal(0, 0.007, 3000)
+    for model in ("lightgbm", "xgboost"):
+        f = e3.fit_model(target, model, X, r, 0.0023)
+        assert np.isfinite(f.score(X[:10])).all()
