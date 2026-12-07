@@ -15,6 +15,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { INTERVAL_MS, KlineFeed, serverNow, type Bar, type FeedStatus, type Interval } from "../lib/binance";
+import { ReplayFeed } from "../lib/replay";
 import { brt, brtDay, brtHM, brtMonth, countdown, usd } from "../lib/format";
 
 const UP = "#26a69a";
@@ -31,6 +32,12 @@ export interface PlanLines {
 
 interface Props {
   interval: Interval;
+  /** "replay" = partição autorizada via backend (padrão); "live" = Binance, só fora do período bloqueado. */
+  source?: "replay" | "live";
+  playing?: boolean;
+  speedMs?: number;
+  /** Incrementar para revelar um candle na reprodução. */
+  stepToken?: number;
   showEma: boolean;
   plan?: PlanLines | null;
   /** bar = candle mais recente; prevClose = fechamento do último candle fechado anterior a ele */
@@ -69,7 +76,8 @@ const volBar = (b: Bar) => ({
   color: b.close >= b.open ? "rgba(38,166,154,0.35)" : "rgba(239,83,80,0.35)",
 });
 
-export function PriceChart({ interval, showEma, plan, onTick }: Props) {
+export function PriceChart({ interval, source = "replay", playing = false, speedMs = 1000, stepToken = 0, showEma, plan, onTick }: Props) {
+  const replay = useRef<ReplayFeed | null>(null);
   const el = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<{
@@ -143,8 +151,8 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
       s.e9.setData(emaSeries(bars.current, 9));
       s.e21.setData(emaSeries(bars.current, 21));
     };
-    const feed = new KlineFeed(interval, {
-      onSnapshot: (bs) => {
+    const handlers = {
+      onSnapshot: (bs: Bar[]) => {
         bars.current = bs;
         s.c.setData(bs.map(candle));
         s.v.setData(bs.map(volBar));
@@ -156,7 +164,7 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
         const last = bs.at(-1);
         if (last) onTickRef.current?.(last, statusRef.current, prevClosedClose(bs));
       },
-      onBar: (b) => {
+      onBar: (b: Bar) => {
         const arr = bars.current;
         const last = arr.at(-1);
         if (last && b.time === last.time) arr[arr.length - 1] = b;
@@ -168,14 +176,20 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
         if (b.closed) refreshEma();
         onTickRef.current?.(b, statusRef.current, prevClosedClose(arr));
       },
-      onStatus: (st, d) => {
+      onStatus: (st: FeedStatus, d?: string) => {
         statusRef.current = st;
         setStatus({ s: st, d });
       },
-    });
+    };
+    const feed = source === "live" ? new KlineFeed(interval, handlers) : new ReplayFeed(handlers);
+    replay.current = feed instanceof ReplayFeed ? feed : null;
     void feed.start();
-    return () => feed.stop();
-  }, [interval]);
+    return () => { feed.stop(); replay.current = null; };
+  }, [interval, source]);
+
+  useEffect(() => { replay.current?.setSpeed(speedMs); }, [speedMs, source, interval]);
+  useEffect(() => { replay.current?.setPlaying(playing); }, [playing, source, interval]);
+  useEffect(() => { if (stepToken) replay.current?.step(); }, [stepToken]);
 
   useEffect(() => {
     series.current?.e9.applyOptions({ visible: showEma });
@@ -198,13 +212,14 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
 
   // contagem regressiva para o fechamento do candle (relógio da Binance)
   useEffect(() => {
+    if (source !== "live") return setLeft("");
     const step = INTERVAL_MS[interval];
     const id = window.setInterval(() => {
       const now = serverNow();
       setLeft(countdown(step - (now % step)));
     }, 250);
     return () => window.clearInterval(id);
-  }, [interval]);
+  }, [interval, source]);
 
   const shown = legend ?? bars.current.at(-1) ?? null;
   const statusText: Record<FeedStatus, string> = {
@@ -214,6 +229,9 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
     stale: "dados parados",
     stopped: "parado",
     error: "erro",
+    replay: "reprodução histórica",
+    paused: "reprodução pausada",
+    ended: "reprodução encerrada",
   };
   const dot = status.s === "live" ? "bg-up" : status.s === "error" ? "bg-down" : "bg-hypothetical";
 
@@ -233,9 +251,9 @@ export function PriceChart({ interval, showEma, plan, onTick }: Props) {
           </span>
         )}
       </div>
-      <div className="pointer-events-none absolute right-16 top-2 z-10 text-xs text-ink-300">
+      {source === "live" && <div className="pointer-events-none absolute right-16 top-2 z-10 text-xs text-ink-300">
         fecha em <span className="num font-semibold text-ink-100">{left}</span>
-      </div>
+      </div>}
       <div ref={el} className="min-h-0 flex-1" />
     </div>
   );

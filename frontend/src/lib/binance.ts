@@ -9,6 +9,8 @@
  * - detecção de dados parados (sem mensagens por tempo demais).
  */
 
+import { BLOCK_END_MS, BlockedPeriodError, assertLiveAllowed } from "./blocked";
+
 export const INTERVALS = ["1m", "5m", "15m", "30m", "1h", "4h"] as const;
 export type Interval = (typeof INTERVALS)[number];
 
@@ -35,7 +37,7 @@ export interface Bar {
   closed: boolean;
 }
 
-export type FeedStatus = "connecting" | "live" | "reconnecting" | "stale" | "stopped" | "error";
+export type FeedStatus = "connecting" | "live" | "reconnecting" | "stale" | "stopped" | "error" | "replay" | "paused" | "ended";
 
 export interface FeedHandlers {
   onSnapshot: (bars: Bar[]) => void;
@@ -62,6 +64,7 @@ let clockOffsetMs = 0;
 export const serverNow = () => Date.now() + clockOffsetMs;
 
 export async function syncClock(): Promise<void> {
+  assertLiveAllowed();
   const t0 = Date.now();
   const r = await fetch(`${REST}/api/v3/time`, { signal: AbortSignal.timeout(8000) });
   const { serverTime } = (await r.json()) as { serverTime: number };
@@ -70,8 +73,11 @@ export async function syncClock(): Promise<void> {
 }
 
 export async function fetchKlines(interval: Interval, opts: { startTime?: number; limit?: number } = {}): Promise<Bar[]> {
-  const params = new URLSearchParams({ symbol: SYMBOL, interval, limit: String(opts.limit ?? 1000) });
-  if (opts.startTime) params.set("startTime", String(opts.startTime));
+  assertLiveAllowed();
+  const limit = opts.limit ?? 1000;
+  // Nunca pede candles do período bloqueado, nem depois que ele termina.
+  const start = Math.max(opts.startTime ?? Date.now() - limit * INTERVAL_MS[interval], BLOCK_END_MS);
+  const params = new URLSearchParams({ symbol: SYMBOL, interval, limit: String(limit), startTime: String(start) });
   const r = await fetch(`${REST}/api/v3/klines?${params}`, { signal: AbortSignal.timeout(15000) });
   if (r.status === 429 || r.status === 418) throw new Error(`Limite da Binance (HTTP ${r.status})`);
   if (!r.ok) throw new Error(`Binance HTTP ${r.status}`);
@@ -93,6 +99,7 @@ export class KlineFeed {
   async start(): Promise<void> {
     this.h.onStatus("connecting");
     try {
+      assertLiveAllowed();
       await syncClock().catch(() => undefined); // sem sincronização: usa relógio local
       const bars = await fetchKlines(this.interval);
       if (this.stopped) return;
@@ -103,6 +110,7 @@ export class KlineFeed {
     } catch (e) {
       if (this.stopped) return;
       this.h.onStatus("error", e instanceof Error ? e.message : String(e));
+      if (e instanceof BlockedPeriodError) return; // bloqueio: sem novas tentativas
       this.scheduleReconnect(true);
     }
   }
@@ -120,6 +128,7 @@ export class KlineFeed {
   }
 
   private open(): void {
+    assertLiveAllowed();
     const ws = new WebSocket(`${WS}/${SYMBOL.toLowerCase()}@kline_${this.interval}`);
     this.ws = ws;
     ws.onopen = () => {

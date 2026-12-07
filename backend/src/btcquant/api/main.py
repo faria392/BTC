@@ -12,16 +12,24 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
 from .. import __version__
+from ..blocked import (
+    BLOCK_END,
+    BLOCK_START,
+    MESSAGE,
+    BlockedPeriodError,
+    assert_live_allowed,
+    block_active,
+    touches_block,
+)
 from ..config import Settings, get_settings
 from ..data.binance import BinanceClient
-from ..data.ingest import SOURCE
-from ..data.quality import quality_report
+from ..data.dev_partition import DEV_CUTOFF, dev_path, load_dev_candles, validate_dev_candles
 from ..data.schema import INTERVAL_MS, interval_ms
-from ..data.store import CandleStore, SeriesKey
 from ..models.artifact import list_artifacts, load_artifact, predict_latest
 from ..paper.ledger import Ledger
 
@@ -46,7 +54,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware, allow_origins=list(s.cors_origins), allow_methods=["GET", "POST"], allow_headers=[CLIENT_HEADER]
     )
-    store = CandleStore(s.raw_dir)
+    # Só a partição autorizada (fechamento < 2025-12-01) é lida. data/raw nunca é aberto pela API.
+    DEV_INTERVALS = ("15m",)
+
+    def _blocked() -> None:
+        if block_active():
+            raise HTTPException(423, MESSAGE)
+
+    def _report_blocked(r: dict) -> bool:
+        d = r.get("data", {})
+        return block_active() and touches_block(d.get("first"), d.get("last"))
+
+    def _dev(interval: str):
+        if interval not in DEV_INTERVALS:
+            raise HTTPException(404, f"Intervalo {interval} não existe na partição autorizada (só 15m).")
+        try:
+            return load_dev_candles(s.data_dir, s.symbol, interval)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, "Partição autorizada ausente em data/dev (ver docs/PREREG_E3_1H.md, correção 1).") from exc
 
     @lru_cache(maxsize=1)
     def ledger() -> Ledger:
@@ -59,33 +84,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/health")
     def health() -> dict:
-        return {"status": "ok", "version": __version__, "real_orders": False}
+        return {
+            "status": "ok", "version": __version__, "real_orders": False,
+            "blocked_period": {"start": BLOCK_START.isoformat(), "end_exclusive": BLOCK_END.isoformat(),
+                               "active": block_active(), "data_cutoff": DEV_CUTOFF.isoformat()},
+        }
 
     @app.get("/api/data/series")
     def series() -> list[dict]:
         out = []
-        for iv in INTERVAL_MS:
-            meta = store.meta(SeriesKey(SOURCE, s.symbol, iv))
-            if meta:
-                out.append(meta)
+        for iv in DEV_INTERVALS:
+            meta_path = dev_path(s.data_dir, s.symbol, iv).with_suffix(".meta.json")
+            if meta_path.exists():
+                out.append({**json.loads(meta_path.read_text(encoding="utf-8")), "partition": "dev"})
         return out
 
     @app.get("/api/data/quality")
     def quality(interval: str = "15m") -> dict:
-        key = SeriesKey(SOURCE, s.symbol, _interval(interval))
-        if not store.exists(key):
-            raise HTTPException(404, "Série não baixada. Rode: btcquant fetch --interval " + interval)
-        return {"meta": store.meta(key), "report": quality_report(store.load(key), interval)}
+        _interval(interval)
+        df = _dev(interval)
+        rep = validate_dev_candles(df, interval)
+        return {"partition": "dev", "cutoff": DEV_CUTOFF.isoformat(),
+                "report": {k: v for k, v in rep.items() if not k.endswith("_times")}}
 
     @app.get("/api/candles")
-    def candles(interval: str = "15m", limit: int = Query(500, ge=1, le=5000)) -> list[dict]:
-        key = SeriesKey(SOURCE, s.symbol, _interval(interval))
-        if not store.exists(key):
-            raise HTTPException(404, "Série não baixada")
-        df = store.load(key).tail(limit)
+    def candles(
+        interval: str = "15m",
+        limit: int = Query(500, ge=1, le=5000),
+        end: int | None = Query(None, description="open_time máximo exclusivo, segundos UTC"),
+    ) -> list[dict]:
+        """Reprodução histórica: candles da partição autorizada (fechamento < 2025-12-01)."""
+        _interval(interval)
+        df = _dev(interval)
+        if end is not None:
+            df = df[df["open_time"] < pd.Timestamp(end, unit="s", tz="UTC")]
+        df = df.tail(limit)
         return [
             {"time": int(r.open_time.timestamp()), "open": r.open, "high": r.high, "low": r.low,
-             "close": r.close, "volume": r.volume}
+             "close": r.close, "volume": r.volume, "valid": bool(r.valid)}
             for r in df.itertuples()
         ]
 
@@ -98,6 +134,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             try:
                 r = json.loads(p.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
+                continue
+            if _report_blocked(r):
+                out.append({"id": r["id"], "created_at_utc": r["created_at_utc"], "interval": r["config"]["interval"],
+                            "horizon": r["config"]["horizon"], "blocked": True, "notes": MESSAGE, "models": []})
                 continue
             prof = r["config"]["primary_cost_profile"]
             out.append({
@@ -117,14 +157,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         p = s.reports_dir / report_id / "report.json"
         if not p.exists():
             raise HTTPException(404, "Relatório não encontrado")
-        return json.loads(p.read_text(encoding="utf-8"))
+        r = json.loads(p.read_text(encoding="utf-8"))
+        if _report_blocked(r):
+            raise HTTPException(423, MESSAGE)
+        return r
 
     @app.get("/api/models")
     def models() -> list[dict]:
-        return list_artifacts(s.models_dir)
+        out = []
+        for m in list_artifacts(s.models_dir):
+            m["blocked"] = block_active() and touches_block(m.get("train_start"), m.get("train_end"))
+            out.append(m)
+        return out
 
     @app.post("/api/predict/latest", dependencies=[Depends(require_client_header)])
     def predict(model_id: str) -> dict:
+        # Primeiro: carregar o modelo ou consultar candles atuais já seria usar o período bloqueado.
+        try:
+            assert_live_allowed()
+        except BlockedPeriodError as exc:
+            raise HTTPException(423, str(exc)) from exc
         if not REPORT_ID.match(model_id):
             raise HTTPException(400, "id inválido")
         path = s.models_dir / f"{model_id}.joblib"
@@ -143,10 +195,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/paper/predictions")
     def paper_predictions(limit: int = Query(200, ge=1, le=5000), model_id: str | None = None) -> list[dict]:
+        _blocked()  # o ledger é gravado com candles atuais (período bloqueado)
         return ledger().rows(limit, model_id)
 
     @app.get("/api/paper/summary")
     def paper_summary(starting_capital: float = Query(10_000.0, gt=0)) -> dict:
+        _blocked()
         lg = ledger()
         return {"models": lg.summary(starting_capital), "chain": lg.verify_chain()}
 

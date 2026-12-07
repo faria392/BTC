@@ -9,6 +9,7 @@ import sys
 
 import pandas as pd
 
+from .blocked import MESSAGE, block_active
 from .config import get_settings
 from .data.binance import BinanceClient
 from .data.ingest import SOURCE, sync_series
@@ -104,6 +105,10 @@ def cmd_serve(a: argparse.Namespace) -> None:
     uvicorn.run("btcquant.api.main:app", host=s.api_host, port=a.port or s.api_port, reload=a.reload)
 
 
+# Comandos que baixam dados atuais ou leem data/raw inteiro (que contém o período bloqueado).
+BLOCKED_COMMANDS = frozenset({"fetch", "quality", "experiment", "train", "paper"})
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="btcquant", description="Bitcoin Quant Lab — pesquisa quantitativa")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -166,6 +171,9 @@ def main(argv: list[str] | None = None) -> None:
             stream.reconfigure(encoding="utf-8", errors="replace")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     args = build_parser().parse_args(argv)
+    if args.cmd in BLOCKED_COMMANDS and block_active():
+        print(f"btcquant {args.cmd}: recusado. {MESSAGE}", file=sys.stderr)
+        raise SystemExit(2)
     args.func(args)
 
 

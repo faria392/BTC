@@ -3,6 +3,7 @@ import { api, type LivePrediction, type ModelMeta } from "../lib/api";
 import { brt, bps, pct, usd } from "../lib/format";
 import { Card, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
+import { BLOCK_MESSAGE, blockActive } from "../lib/blocked";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -39,8 +40,10 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
     return () => window.clearTimeout(timer);
   }, [pred, onPrediction]);
 
+  const blocked = blockActive();
+
   async function run() {
-    if (!modelId) return;
+    if (!modelId || blocked) return;
     setBusy(true);
     setPred(null);
     onPrediction?.(null);
@@ -77,13 +80,14 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
           >
             {models?.map((m) => (
               <option key={m.model_id} value={m.model_id}>
-                {m.model_name} · {m.spec.interval} h{m.spec.horizon}
+                {m.model_name} · {m.spec.interval} h{m.spec.horizon}{m.blocked ? " · treinado com período bloqueado" : ""}
               </option>
             ))}
           </select>
           <button
             onClick={run}
-            disabled={!modelId || busy}
+            disabled={!modelId || busy || blocked}
+            title={blocked ? BLOCK_MESSAGE : undefined}
             className="rounded bg-forecast/20 px-2.5 py-1 text-xs font-medium text-forecast hover:bg-forecast/30 disabled:opacity-40"
           >
             {busy ? "calculando…" : "Prever agora"}
@@ -91,13 +95,14 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
         </div>
       }
     >
+      {blocked && <Notice tone="warn">{BLOCK_MESSAGE}</Notice>}
       {err && <Notice tone="error">{err}</Notice>}
       {models && !models.length && (
         <Notice tone="warn">
           Nenhum modelo disponível. Use o exemplo fictício para explorar o painel enquanto a pesquisa e a validação dos modelos são concluídas.
         </Notice>
       )}
-      {!pred && !err && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
+      {!pred && !err && !blocked && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
       {pred && d && (
         <div className="space-y-4">
           {expired && <Notice tone="warn">Previsão expirada. Os valores abaixo são da consulta anterior; atualize antes de explorar um novo cenário.</Notice>}

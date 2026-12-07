@@ -6,15 +6,15 @@ Nenhum endpoint envia ordens. Nenhum endpoint aceita dados para treino. POSTs ex
 | Método | Caminho | Descrição |
 |---|---|---|
 | GET | `/api/health` | `{"status":"ok","version":"0.6.0","real_orders":false}` |
-| GET | `/api/data/series` | Metadados de proveniência das séries armazenadas |
-| GET | `/api/data/quality?interval=15m` | Relatório de qualidade (lacunas, duplicatas, OHLC) |
-| GET | `/api/candles?interval=15m&limit=500` | Candles fechados armazenados (`time` em segundos UTC) |
-| GET | `/api/experiments` | Lista de relatórios com resumo por modelo |
-| GET | `/api/experiments/{id}` | Relatório completo (config, folds, métricas, curvas) |
-| GET | `/api/models` | Artefatos treinados e seus metadados |
-| POST | `/api/predict/latest?model_id=...` | Previsão para o último candle fechado (busca dados frescos na Binance). **Não** grava no ledger |
-| GET | `/api/paper/predictions?limit=200&model_id=` | Registros do ledger com resultado, se liquidado |
-| GET | `/api/paper/summary?starting_capital=10000` | Métricas prospectivas por modelo + verificação da cadeia de hashes |
+| GET | `/api/data/series` | Metadados da partição autorizada (`data/dev`, fechamento < 2025-12-01) |
+| GET | `/api/data/quality?interval=15m` | Validação da partição autorizada (só 15m) |
+| GET | `/api/candles?interval=15m&limit=500&end=` | Reprodução histórica: candles da partição autorizada (só 15m; `time` e `end` em segundos UTC) |
+| GET | `/api/experiments` | Lista de relatórios; os que usam o período bloqueado vêm com `blocked: true` e sem métricas |
+| GET | `/api/experiments/{id}` | Relatório completo; **423** se usar o período bloqueado (durante o bloqueio) |
+| GET | `/api/models` | Artefatos treinados; `blocked: true` se treinados com o período bloqueado |
+| POST | `/api/predict/latest?model_id=...` | Previsão para o último candle fechado (busca dados frescos na Binance). **Não** grava no ledger. **423** até 2027-01-01 |
+| GET | `/api/paper/predictions?limit=200&model_id=` | Registros do ledger com resultado, se liquidado. **423** até 2027-01-01 |
+| GET | `/api/paper/summary?starting_capital=10000` | Métricas prospectivas por modelo + verificação da cadeia de hashes. **423** até 2027-01-01 |
 
 ## Exemplo
 
@@ -46,3 +46,12 @@ btcquant train      --model logistic --interval 15m --horizon 1 --report <id-do-
 btcquant paper      --model-path data/models/<id>.joblib [--once]
 btcquant serve      [--port 8000] [--reload]
 ```
+
+## Período bloqueado (2025-12-01 → 2026-12-31)
+
+Regra do usuário, sem exceção (`btcquant/blocked.py`, `frontend/src/lib/blocked.ts`, `docs/PREREG_E4_EXTREMES.md` seção 0).
+Enquanto `agora < 2027-01-01`: a API nunca abre `data/raw` (que contém o período) e só lê `data/dev`; endpoints que consultariam
+dados atuais ou artefatos com o período respondem **423**; a CLI recusa `fetch`, `quality`, `experiment`, `train` e `paper`
+(código de saída 2); o frontend não conecta na Binance (`binance.ts` lança `BlockedPeriodError` antes de qualquer requisição) e
+o gráfico usa a reprodução histórica. Depois do bloqueio, `fetchKlines` nunca pede candles anteriores a 2027-01-01.
+

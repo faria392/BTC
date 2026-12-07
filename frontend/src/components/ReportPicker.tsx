@@ -3,10 +3,14 @@ import { api, type Report, type ReportListItem } from "../lib/api";
 import { useApi } from "../lib/useApi";
 import { brt } from "../lib/format";
 import { Notice } from "./ui";
+import { BLOCK_MESSAGE } from "../lib/blocked";
 
 /** Lista os relatórios de experimento e carrega o selecionado. */
 export function useReport() {
-  const list = useApi<ReportListItem[]>("/experiments");
+  const all = useApi<ReportListItem[]>("/experiments");
+  const usable = all.data?.filter((r) => !r.blocked) ?? null;
+  const nBlocked = (all.data?.length ?? 0) - (usable?.length ?? 0);
+  const list = { ...all, data: usable };
   const [id, setId] = useState<string>("");
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +46,11 @@ export function useReport() {
   const notice =
     list.error || error ? (
       <Notice tone="error">{list.error || error}</Notice>
+    ) : list.data && !list.data.length && nBlocked ? (
+      <Notice tone="warn">
+        {nBlocked} relatório(s) ocultado(s): usam dados do período bloqueado (teste até 08/12/2025 no E1/E2). {BLOCK_MESSAGE}
+        {" "}Os resultados do E3 estão em <code>docs/PREREG_E3_1H.md</code>.
+      </Notice>
     ) : list.data && !list.data.length ? (
       <Notice tone="warn">
         Nenhum experimento. Rode <code>btcquant fetch</code> e <code>btcquant experiment</code>.

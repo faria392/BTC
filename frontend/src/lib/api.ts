@@ -111,6 +111,8 @@ export interface Report {
 
 export interface ReportListItem {
   id: string;
+  /** Relatório que usa dados do período bloqueado: o backend não serve o conteúdo. */
+  blocked?: boolean;
   created_at_utc: string;
   interval: string;
   horizon: number;
@@ -180,6 +182,8 @@ export interface PaperRow {
 
 export interface ModelMeta {
   model_id: string;
+  /** Treinado com dados do período bloqueado. */
+  blocked?: boolean;
   model_name: string;
   spec: { interval: string; horizon: number };
   trained_at_utc: string;

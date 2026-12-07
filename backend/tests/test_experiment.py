@@ -48,9 +48,14 @@ def test_holdout_untouched_unless_requested():
 
 
 @pytest.fixture
-def api(tmp_path):
+def api(tmp_path, monkeypatch):
+    import btcquant.api.main as api_main
     from btcquant.api.main import create_app
 
+    # Lógica genérica da API com dados sintéticos de 2024: simula o fim do bloqueio.
+    # O comportamento durante o bloqueio é testado em test_blocked.py.
+    monkeypatch.setattr(api_main, "block_active", lambda now=None: False)
+    monkeypatch.setattr(api_main, "assert_live_allowed", lambda now=None: None)
     s = Settings(data_dir=tmp_path)
     report, preds = run_experiment(make_candles(3000, seed=6), _cfg())
     save_report(report, preds, s.reports_dir)

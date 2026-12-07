@@ -6,7 +6,7 @@ import { Dashboard, Data, Paper, Performance, Risk, Settings } from "./pages/Oth
 
 const NAV = [
   { to: "/", label: "Dashboard" },
-  { to: "/mercado", label: "Mercado ao vivo" },
+  { to: "/mercado", label: "Mercado" },
   { to: "/ml", label: "Machine Learning" },
   { to: "/backtesting", label: "Backtesting" },
   { to: "/paper", label: "Paper Trading" },
