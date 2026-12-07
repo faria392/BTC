@@ -350,6 +350,15 @@ além de largura e pinball; (6) coerência e cruzamento; (7) cobertura marginal 
 validação por regime e cobertura conjunta; (8) contrato temporal da abertura; (9) convenção de custos e teste numérico; (10) "sem direção
 definida" como regra de apresentação; (11) revisão visual com dados sintéticos e commit antes dos experimentos.
 
+## Progresso da implementação (sem experimentos)
+
+- **2026-12-07, item 1 da seção 11:** `research/e4.py` com rótulos `u`, `d`, `r` (erro em vez de correção para OHLC incoerente),
+  features BASE alinhadas em `T` (só `close_time < T`), janela elegível `[2022-01-05, 2025-11-30T23:30]` e carregamento só pela
+  partição autorizada. `tests/test_e4.py` (11 testes, dados sintéticos): constantes do contrato, fórmulas e restrições físicas,
+  massa em `u = 0`, candle inválido sem rótulo, vazamento (alterar o candle `t`, ou `t` e todos os seguintes, não muda as
+  features de `T`), controle positivo (alterar `t−1` muda), fronteira e recusa do carregador. **Nenhum dado real foi lido.**
+- **Antes disso (mesmo dia):** o bloqueio da seção 0 foi aplicado também ao app existente (API, CLI e interface; ver `docs/API.md`).
+
 ## Resultados
 
 *(vazio: nada executado)*
