@@ -41,7 +41,7 @@ export function Card({ title, kind, actions, children, className = "" }: {
   return (
     <section className={`rounded-lg border border-ink-700 bg-ink-900 ${className}`}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-ink-700 px-4 py-2.5">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-700 px-4 py-2.5">
           <div className="flex items-center gap-2 text-sm font-semibold text-ink-100">
             {title}
             {kind && <KindTag kind={kind} />}
@@ -127,3 +127,4 @@ export function Table({ head, rows }: { head: ReactNode[]; rows: ReactNode[][] }
     </div>
   );
 }
+

@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { PriceChart, type PlanLines } from "../components/PriceChart";
-import { PredictionPanel } from "../components/PredictionPanel";
+import { ForecastWorkspace } from "../components/ForecastWorkspace";
 import { Card, Notice, Stat } from "../components/ui";
 import { INTERVALS, type Bar, type FeedStatus, type Interval } from "../lib/binance";
 import { brtTime, pct, usd } from "../lib/format";
@@ -24,7 +24,8 @@ export function Market({ capital }: { capital: number }) {
 
   const chg = last?.prevClose ? last.bar.close / last.prevClose - 1 : null;
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 gap-3 xl:grid-cols-[1fr_400px]">
+    <div className="space-y-5">
+    <div className="grid min-h-0 grid-cols-1 gap-3 xl:grid-cols-[1fr_320px]">
       <div className="flex min-h-[560px] flex-col rounded-lg border border-ink-700 bg-ink-950">
         <div className="flex flex-wrap items-center gap-3 border-b border-ink-700 px-3 py-2">
           <span className="font-semibold">BTC/USDT</span>
@@ -33,7 +34,7 @@ export function Market({ capital }: { capital: number }) {
             {INTERVALS.map((iv) => (
               <button
                 key={iv}
-                onClick={() => setInterval(iv)}
+                onClick={() => { setInterval(iv); setLast(null); }}
                 className={`px-2.5 py-1 text-xs ${iv === interval ? "bg-ink-700 text-ink-100" : "text-ink-400 hover:text-ink-100"}`}
               >
                 {iv}
@@ -47,7 +48,7 @@ export function Market({ capital }: { capital: number }) {
           <span className="ml-auto text-xs text-ink-400">Horário de Brasília · candle translúcido = em formação</span>
         </div>
         <div className="min-h-0 flex-1">
-          <PriceChart interval={interval} showEma={showEma} plan={plan} onTick={onTick} />
+          <PriceChart interval={interval} showEma={showEma} plan={predInterval === interval ? plan : null} onTick={onTick} />
         </div>
       </div>
       <div className="space-y-3 overflow-y-auto">
@@ -68,12 +69,14 @@ export function Market({ capital }: { capital: number }) {
             A previsão foi feita no timeframe {predInterval}; o gráfico mostra {interval}.
           </Notice>
         )}
-        <PredictionPanel capital={capital} onPrediction={onPrediction} />
         <Notice>
           Este gráfico mostra BTC/USDT spot da Binance. O CFD de Bitcoin da Mitrade é outro instrumento: preço, spread, financiamento
           overnight e execução diferem.
         </Notice>
       </div>
     </div>
+    <ForecastWorkspace capital={capital} onPrediction={onPrediction} />
+    </div>
   );
 }
+
