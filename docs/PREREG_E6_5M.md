@@ -226,6 +226,103 @@ Coleta em 2026-12-08. **Só metadados:** nenhuma estatística de retorno, volati
 As duas séries são estruturalmente válidas: timestamps únicos e alinhados, OHLC coerente, sem NaN. Conferência da contagem de 5m:
 525.872 + 16 ausentes = 525.888 = 1.826 dias × 288. Candles com volume zero ou fechamento antecipado são marcados como inválidos.
 
+## Resultados (execução `E6_6e4aee3`, 2026-12-08)
+
+**Rastreabilidade:** pré-registro v2, manifesto (`sha256 41530878…`) e código commitados em `6e4aee3` **antes** da execução. As 18 configurações
+rodaram sem falhas (`docs/E6_attempts.jsonl`). Os números estão em `docs/E6_results_summary.json`, e as previsões por linha em
+`data/reports/E6/E6_6e4aee3/` (fora do git). Teste: 2023-07-01 → 2026-12-01, com 359.630 decisões de 5m e 119.822 de 15m em 1.249 dias.
+Só a análise `post_hoc_top_bin` (marcada abaixo) não estava pré-registrada.
+
+### Veredito por hipótese
+
+| Hipótese | Resultado | Decisão |
+|---|---|---|
+| **H6 (F1)** — extremos de 5m, M2 (C15) × B3 (C13) | pinball 2,031 × 2,149 bps; skill **5,5%**; limite ajustado de Δ > 0 (p ≈ 1·10⁻⁴) | **Aprovada** (≥ 2% e significativa com K = 155) |
+| **H6b (F1)** — extremos de 15m, C18 × C17 | pinball 3,574 × 3,718 bps; skill **3,9%**; p ≈ 1·10⁻⁴ | **Aprovada** |
+| **H1 (F1)** — direção de 5m, C06 | AUC **0,526** (limite ajustado 0,524); log loss melhor que a taxa-base em 0,0009 nats (p ≈ 1·10⁻⁴) | **Aprovada** (sinal real, pequeno) |
+| **H2 (F1)** — líquido diário de C06 a 23 bps | **0 operações** em 41 meses; a política ficou em caixa em todos os meses, mesmo a 10 bps | **Não aprovada (degenerada)** |
+| **H3 (F1)** — C06 − C07 | as duas com 0 operações | **Não aprovada (degenerada)** |
+| H4 (F2) — contexto 1h/4h, ΔAUC C06 − C04 | +0,00003 (p = 0,40) | Não significativa |
+| H5 — calibração direcional de C06 | ECE 0,0065 (≤ 0,02; 5 de 6 períodos ≤ 0,02, P1 = 0,025); inclinação **0,71** | **Reprovada** (inclinação fora de [0,8; 1,2]) |
+| F2 — pinball de C15 × C13 por alvo | `u` 7,2%, `d` 6,9%, `rc` 3,4% de skill; C16 × C13 5,3%; C14 × C13 0,5% | Todas passam Holm |
+| F3 — 11 estratos de oportunidade | nenhuma oportunidade (`g − c > 0` nunca ocorreu) | **Amostra insuficiente em todos** |
+
+### Calibração dos extremos (critério do E4, 7.1)
+
+| Config | Critérios calibrados / inconclusivos / descalibrados (de 24) | Descalibrados | Intervalo de 80% (u / d / r) | Subgrupos descalibrados (int80) |
+|---|---|---|---|---|
+| C15 (M2, 5m) | 21 / 0 / **3** | q05 e q10 da máxima; q95 da mínima | 79,9% / 80,3% / 80,0% | **nenhum** (P1–P6, 10 decis de σ̂, 3 sessões) |
+| C16 (M2n, 5m) | 21 / 0 / 3 | idem | 80,0% / 80,3% / 80,0% | — |
+| C13 (B3, 5m) | 22 / 0 / 2 | q05 da máxima; q95 da mínima | 81,3% / 80,9% / 79,9% | 12 (cobertura de 74% a 90% conforme σ̂) |
+| C18 (M2, 15m) | 23 / 0 / **1** | q05 da máxima | 79,6% / 79,8% / 79,8% | 1 (σ̂ decil 10, fechamento 76,7%) |
+| C17 (B3, 15m) | **24** / 0 / 0 | — | 79,9% / 79,8% / 79,8% | 10 |
+
+**Leitura:** os quantis que falham ficam colados na abertura (5–10% da máxima, 95% da mínima). É o efeito da massa em zero (máxima = abertura)
+previsto no E4 (7.3). Pela regra fixada, **nenhum modelo de extremos está "validado"**: a calibração global exige os 24 critérios. C15 passa em
+todas as outras exigências e é estável no tempo. Skill de C15 sobre B3 por período: P1 7,6%, P2 5,6%, P3 5,1%, P4 5,6%, P5 4,9%, P6 4,9%.
+
+**Probabilidade de atingir níveis (C15, 5m; descritivo):**
+
+| Nível | Prevista (média) | Observada | Brier C15 | Brier B3 |
+|---|---|---|---|---|
+| máxima ≥ +10 bps | 28,1% | 27,4% | 0,162 | 0,172 |
+| máxima ≥ +25 bps | 7,1% | 6,2% | 0,049 | 0,053 |
+| máxima ≥ +50 bps | 3,0% | **1,1%** | 0,010 | 0,011 |
+| mínima ≤ −10 bps | 28,4% | 27,7% | 0,163 | 0,172 |
+
+Em ±50 bps a probabilidade é superestimada porque a interpolação fixa as caudas em 2,5%. **Os dois níveis de ±10 bps são tocados no
+mesmo candle em 5,4%** dos candles de 5m (19,0% no 15m), e a ordem é desconhecida com dados de 5m.
+
+### Direção e economia
+
+| | AUC | log loss | ECE | Inclinação | Operações (10/23/33 bps) |
+|---|---|---|---|---|---|
+| C01 taxa-base 5m | 0,499 | 0,69318 | 0,002 | — | 0/0/0 |
+| C02 momentum 5m | 0,489 | — | — | — | 0/0/0 |
+| C03 logística 5m | 0,523 | 0,69259 | 0,007 | 0,67 | 0/0/0 |
+| C04 LightGBM 5m | 0,526 | 0,69229 | 0,006 | 0,72 | 0/0/0 |
+| C05 logística 5m + ctx | 0,523 | 0,69257 | 0,006 | 0,68 | 0/0/0 |
+| **C06 LightGBM 5m + ctx** | **0,526** | 0,69229 | 0,007 | 0,71 | 0/0/0 |
+| **C07 LightGBM 15m + ctx** | **0,546** | 0,69006 | 0,006 | 0,84 | 0/0/0 |
+| C08 taxa-base 15m | 0,502 | 0,69320 | 0,003 | — | 0/0/0 |
+
+AUC de C06 por período: 0,526 / 0,533 / 0,521 / 0,524 / 0,524 / 0,529. AUC de C07: 0,552 / 0,561 / 0,547 / 0,538 / 0,541 / 0,540, um pouco em queda.
+
+**Pós-hoc, descritivo (não pré-registrado; acrescentado porque não houve nenhuma operação):** compra sempre que o escore cai na faixa mais
+alta do mapeamento de payoff (≈ 10% dos candles):
+
+| | Bruto médio | Acerto direcional | Líquido a 23 bps | Líquido a 10 bps | Bruto com latência de 1 min | Atraso de 1 candle (outra oportunidade) |
+|---|---|---|---|---|---|---|
+| 5m (C06) | **+0,13 bps** | 52,5% | −22,8 bps | −9,9 bps | −0,03 bps (2 min: −0,07) | +0,26 bps |
+| 15m (C07) | **+0,82 bps** | 55,5% | −22,2 bps | −9,2 bps | +0,40 bps (5 min: +0,35) | +0,32 bps |
+
+O custo de equilíbrio com sinais congelados é ≈ 0,13 bps (5m) e ≈ 0,82 bps (15m) de ida e volta. Isso fica duas ordens de grandeza
+abaixo de qualquer custo realista. Acertar a direção em 52–56% das vezes não gera resultado líquido.
+
+### Comparação 5m × 15m (resumo)
+
+| Dimensão | 5m | 15m |
+|---|---|---|
+| Previsão direcional | AUC 0,526, estável | AUC 0,546, melhor, levemente decrescente |
+| Calibração direcional | ECE 0,007, inclinação 0,71 (reprovada) | ECE 0,006, inclinação 0,84 (dentro) |
+| Extremos (skill vs B3) | **5,5%**, estável de 4,9% a 7,6% por período | 3,9%, de 3,3% a 5,3% |
+| Calibração dos extremos | 21/24; nenhum subgrupo descalibrado | 23/24; 1 subgrupo descalibrado |
+| Rentabilidade líquida | nenhuma operação; melhor faixa −22,8 bps | nenhuma operação; melhor faixa −22,2 bps |
+| Custos | movimento médio de 12 bps < custo de 23 bps; 14% dos candles passam o custo | movimento médio de 21 bps; 30% passam |
+| Latência | 1–2 min eliminam o bruto | 1–5 min reduzem o bruto pela metade |
+
+### Decisões
+
+1. **Nenhuma configuração aprovada economicamente.** Não há configuração para confirmação prospectiva econômica.
+2. Os modelos de exibição de 5m (direção C06 e extremos M2) ficam **congelados como "E6-congelado"** (`docs/E6_frozen_models.json`), só para
+   acompanhamento prospectivo, sempre como **experimentais e não validados**.
+3. A correção da calibração perto da abertura e o comportamento intrabarra ficam para o **E7**, com versões independentes. Os critérios
+   do E6 **não** são alterados retroativamente.
+
 ## Desvios
 
-*(nenhum)*
+- **E6-D1 (2026-12-08, só registro de saída):** depois do commit `6e4aee3` e antes de executar C01–C08, a coluna `4h_ema_9_21` foi
+  incluída na saída gravada da direção. Ela é necessária para o estrato "contexto 4h" da F3 (10.2). Nenhum modelo, regra, alvo ou
+  estatística muda; a execução usa o mesmo `run_id` (`E6_6e4aee3`).
+- **E6-D2 (2026-12-08, snapshot de 1m):** a latência de 1–2 min (10.3) usa o snapshot `e6/1m` (2023-06-01 → 2026-12-08, 1.851.840 candles,
+  sem lacunas, fingerprint `55d242336892ec3e`), baixado depois da v1, como previsto na v2.

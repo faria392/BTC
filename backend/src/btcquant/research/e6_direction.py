@@ -124,5 +124,5 @@ def run_direction(d: TFData, model: str, feats: str, log=print) -> pd.DataFrame:
         log(f"  {d.interval} {model}/{feats} {M:%Y-%m}: treino {tr.sum()} · teste {te.sum()} · "
             f"operações c23 {int(rows['trade_c23'].sum())}")
     res = pd.concat(out)
-    keep = ["r", "y", "r_delay", "o1", "ret_1"] + [c for c in f.columns if c.startswith("r_lat")]
+    keep = ["r", "y", "r_delay", "o1", "ret_1"] + [c for c in f.columns if c.startswith("r_lat") or c == "4h_ema_9_21"]
     return res.join(f[keep])

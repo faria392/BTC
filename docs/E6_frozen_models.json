@@ -1,0 +1,60 @@
+{
+ "version": "E6-congelado-v1",
+ "frozen_at_utc": "2026-12-08T03:12:25+00:00",
+ "code_commit": "6e4aee3 (+ e6_live.py, commit dos resultados)",
+ "status": "EXPERIMENTAL — NÃO VALIDADO",
+ "why_not_validated": {
+  "direction_5m": "inclinação de calibração 0,71 (critério H5 [0,8; 1,2]); nenhuma vantagem líquida (0 operações)",
+  "extremes_5m": "3 de 24 critérios de cobertura descalibrados (q05/q10 da máxima, q95 da mínima)"
+ },
+ "models": {
+  "direction_5m": {
+   "id": "lightgbm_5m_h1_20261208T023729Z",
+   "config": "C06 (LightGBM, BASE + contexto 1h/4h)",
+   "train": [
+    "2021-12-11T11:55:00+00:00",
+    "2026-12-07T23:45:00+00:00"
+   ],
+   "rows": 522770,
+   "files": {
+    "lightgbm_5m_h1_20261208T023729Z.joblib": "b1f9924698604f438383e789bb0408a197f30f9b0ebbfac3e7b2605f81ecfb26",
+    "lightgbm_5m_h1_20261208T023729Z.json": "03f3a9534bc014a28b72b42fbd415de854d13ef092b9d87be1f2c617d68c4626"
+   }
+  },
+  "extremes_5m": {
+   "id": "extremes_m2_5m_20261208T023848Z",
+   "config": "M2 (LightGBM quantílico) + conformal",
+   "train": [
+    "2025-09-08 00:00:00+00:00",
+    "2026-09-07 23:45:00+00:00"
+   ],
+   "calibration": [
+    "2026-09-08 00:00:00+00:00",
+    "2026-12-07 23:45:00+00:00"
+   ],
+   "files": {
+    "extremes_m2_5m_20261208T023848Z.extremes.json": "9059d862f18c7bd02c8c1ed0038e21203ce83c617ba11bc7d2b4fb5579e57f74",
+    "extremes_m2_5m_20261208T023848Z.joblib": "a0bb933b89b9e3817654c2e72a90001a243bcbd4367de9644a4ab10f01735f6b"
+   }
+  }
+ },
+ "location": "data/frozen/E6/ (somente leitura; data/ fica fora do git — os hashes aqui são a prova de integridade)",
+ "prospective": {
+  "start_utc": "2026-12-08T00:00:00Z (primeiro candle posterior ao corte do snapshot)",
+  "min_days": 30,
+  "min_direction_predictions": 8640,
+  "metrics": [
+   "AUC, log loss, ECE e inclinação (direção)",
+   "pinball vs B3, cobertura dos 21 quantis e do intervalo de 80% (extremos)",
+   "frequência observada vs prevista de toque em ±10/25/50 bps"
+  ],
+  "rule": "avaliado uma vez com >= 30 dias e >= 8.640 candles; sem re-treino, sem ajuste; resultado registrado qualquer que seja",
+  "note": "acompanhamento de modelos não aprovados: não há confirmação econômica a fazer (nenhuma configuração aprovada no E6)"
+ },
+ "sha256": {
+  "extremes_m2_5m_20261208T023848Z.extremes.json": "9059d862f18c7bd02c8c1ed0038e21203ce83c617ba11bc7d2b4fb5579e57f74",
+  "extremes_m2_5m_20261208T023848Z.joblib": "a0bb933b89b9e3817654c2e72a90001a243bcbd4367de9644a4ab10f01735f6b",
+  "lightgbm_5m_h1_20261208T023729Z.joblib": "b1f9924698604f438383e789bb0408a197f30f9b0ebbfac3e7b2605f81ecfb26",
+  "lightgbm_5m_h1_20261208T023729Z.json": "03f3a9534bc014a28b72b42fbd415de854d13ef092b9d87be1f2c617d68c4626"
+ }
+}
