@@ -1,0 +1,121 @@
+{
+ "experiment": "E6",
+ "prereg": "docs/PREREG_E6_5M.md (v2)",
+ "created_utc": "2026-12-08",
+ "k_previous": 137,
+ "k_cumulative": 155,
+ "snapshot": {
+  "name": "e6",
+  "cutoff_exclusive_utc": "2026-12-08T00:00:00Z",
+  "fingerprints": {
+   "5m": "a10530d13e9981dd",
+   "15m": "5777bab0c0a972fa"
+  },
+  "1m_from": "2023-06-01"
+ },
+ "calendar": {
+  "test_months": "2023-07..2026-11",
+  "train": "expansivo [2021-12-08, M-6m) (direção)",
+  "calibration": "[M-6m, M-3m) direção; [M-3m, M) conformal dos extremos",
+  "selection": "[M-3m, M)",
+  "extremes_refit": "trimestral, janela móvel de 12 meses terminando em Q-3m",
+  "purge": "T >= a e T + 3 passos <= b"
+ },
+ "costs_round_trip": {
+  "primary": 0.0023,
+  "sensitivity": [
+   0.001,
+   0.0033
+  ],
+  "extra_slippage_per_side": [
+   0.0002,
+   0.0005
+  ]
+ },
+ "latency": {
+  "5m": [
+   "imediata",
+   "1min",
+   "2min",
+   "atraso de 1 candle"
+  ],
+  "15m": [
+   "imediata",
+   "1min",
+   "5min",
+   "atraso de 1 candle"
+  ]
+ },
+ "policy": {
+  "tau_grid": [
+   0,
+   0.0005,
+   0.001,
+   0.002
+  ],
+  "min_trades_selection": 30,
+  "side": "long_flat",
+  "holding_candles": 1
+ },
+ "quantiles": [
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  0.75,
+  0.9,
+  0.95
+ ],
+ "touch_levels_bps": [
+  10,
+  25,
+  50
+ ],
+ "configs": {
+  "C01": "5m taxa-base",
+  "C02": "5m momentum",
+  "C03": "5m logística BASE",
+  "C04": "5m LightGBM BASE",
+  "C05": "5m logística BASE+1h/4h",
+  "C06": "5m LightGBM BASE+1h/4h (candidata primária)",
+  "C07": "15m LightGBM BASE+1h/4h (referência primária)",
+  "C08": "15m taxa-base",
+  "C09": "5m extremos B0",
+  "C10": "5m extremos B1a (24h)",
+  "C11": "5m extremos B1b (7d)",
+  "C12": "5m extremos B2 (slot, 28d)",
+  "C13": "5m extremos B3",
+  "C14": "5m extremos M1 (quantílica linear IRLS)",
+  "C15": "5m extremos M2 (LightGBM quantílico)",
+  "C16": "5m extremos M2n",
+  "C17": "15m extremos B3",
+  "C18": "15m extremos M2"
+ },
+ "families": {
+  "F1_bonferroni_K155": [
+   "H6 M2-B3 5m (C15 x C13)",
+   "H1 AUC e log loss C06",
+   "H2 diário líquido C06",
+   "H3 diário C06 - C07",
+   "H6b M2-B3 15m (C18 x C17)"
+  ],
+  "F2_holm": [
+   "H4 dAUC C06-C04",
+   "pinball u C15xC13",
+   "pinball d C15xC13",
+   "pinball rc C15xC13",
+   "M2n C16xC13",
+   "M1 C14xC13"
+  ],
+  "F3_holm": [
+   "11 estratos de oportunidade de C06 (seção 10.2)"
+  ]
+ },
+ "bootstrap": {
+  "block_days": 7,
+  "B_predictive": 9999,
+  "B_economic": 19999,
+  "seed": 20261208
+ },
+ "sha256": "41530878acf601ebed15bd7938a08a53ee401f2ef5bc44afa99fb5fbe60744ab"
+}
