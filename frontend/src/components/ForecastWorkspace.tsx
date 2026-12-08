@@ -4,6 +4,7 @@ import { usd } from "../lib/format";
 import { scenarioResults } from "../lib/scenarios";
 import { PredictionPanel } from "./PredictionPanel";
 import { MultiTimeframe } from "./MultiTimeframe";
+import { SimulationProfilePanel } from "./SimulationProfilePanel";
 import { Card, KindTag, Notice, Stat } from "./ui";
 
 const percent = (n: number, signed = false) => `${signed && n > 0 ? "+" : ""}${(n * 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
@@ -35,7 +36,7 @@ export function ForecastWorkspace({ capital, onPrediction }: {
           <PredictionPanel capital={capital} onPrediction={receive} />
           <Notice tone="warn">Evidência suficiente para uma entrada? Ainda não demonstrada. Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida. Risco e intervalos de previsão ainda não estão quantificados.</Notice>
         </div>}
-        <OperationCalculator />
+        <OperationCalculator demo={demo} />
       </div>
       <Card title="Análise de múltiplos timeframes" kind={demo ? "hypothetical" : "forecast"}>
         <p className="mb-4 text-sm text-ink-300">{demo ? "Exemplo fictício de leitura simultânea. Nenhum destes percentuais foi calculado por um modelo." : "Disponibilidade por intervalo. Cada previsão precisa de um modelo próprio e de candles já fechados."}</p>
@@ -77,7 +78,7 @@ function ExampleForecast() {
   </Card>;
 }
 
-function OperationCalculator() {
+function OperationCalculator({ demo }: { demo: boolean }) {
   const [amount, setAmount] = useState("1000");
   const [favorable, setFavorable] = useState("0.45");
   const [adverse, setAdverse] = useState("0.25");
@@ -91,6 +92,7 @@ function OperationCalculator() {
     { label: "Movimento desfavorável (%)", value: adverse, set: setAdverse, step: "0.05", min: "0.01", max: "100" },
   ];
   return <Card title="Simulador de operação" kind="hypothetical">
+    <SimulationProfilePanel demo={demo} costPct={parse(cost)} />
     <p className="mb-5 text-sm text-ink-300">Compra fictícia, sem alavancagem e sem dinheiro real. Altere os valores para comparar os dois cenários.</p>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {inputs.map((field) => <label key={field.label} className="text-xs text-ink-300">{field.label}
