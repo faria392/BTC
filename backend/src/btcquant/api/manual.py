@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from ..config import Settings
@@ -25,7 +25,7 @@ def build_router(s: Settings, store: ManualStore, require_client_header, client_
             raise HTTPException(409, str(exc)) from exc
 
     @r.get("/entries")
-    def entries() -> dict:
+    def entries(interval: str | None = Query(None, pattern="^(5m|15m)$")) -> dict:
         """Lista e resumo. Antes, tenta fechar as simulações cujo candle-alvo já terminou."""
         note = None
         try:
@@ -35,7 +35,8 @@ def build_router(s: Settings, store: ManualStore, require_client_header, client_
         except Exception as exc:  # sem rede: lista o que já existe, com aviso
             import time
             now, note = int(time.time() * 1000), f"Não foi possível consultar a Binance agora ({type(exc).__name__})."
-        return {"entries": store.entries(now), "summary": store.summary(now), "note": note,
+        return {"interval": interval, "entries": store.entries(now, interval=interval),
+                "summary": store.summary(now, interval=interval), "note": note,
                 "conventions": {"version": VERSION, "fee_bps_per_side": FEE_BPS, "slippage_bps_per_side": SLIPPAGE_BPS}}
 
     return r

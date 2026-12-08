@@ -413,6 +413,15 @@ definida" como regra de apresentação; (11) revisão visual com dados sintétic
   confirmação independente e será reportada assim. A recomendação de um período de confirmação limpo (decidido antes de olhar) continua
   **[decisão pendente]**.
 
+### D4 — Período reservado revogado; passa a integrar o desenvolvimento (2026-12-08, decisão do usuário)
+
+- "A restrição anterior ao período de dezembro de 2025 a dezembro de 2026 foi revogada por mim. Pode usar os dados históricos e atuais
+  disponíveis, documentando que esse período agora integra o desenvolvimento."
+- **Efeito no E4:** o período deixa de ser holdout. O protocolo de dados do E4 (treino, calibração e teste em `[2022-01-05, 2025-12-01)`)
+  **não é alterado retroativamente**. Estender o E4 até 2026 exigiria uma nova versão do pré-registro, com os meses e o K recontados,
+  antes da execução. A confirmação do E4 passa a ser **prospectiva**: dados posteriores ao commit que congelar a configuração.
+- **Novos experimentos** (como o E6, `docs/PREREG_E6_5M.md`) podem usar dados até o presente, com o período inteiro tratado como desenvolvimento.
+
 ## Histórico
 
 - **v1 (2026-12-07, não commitada):** primeira versão do plano. Problemas apontados pelo usuário e corrigidos na v2: permitia exibir

@@ -1,11 +1,21 @@
 /** Simulação manual de entrada vinculada à previsão (backend /api/manual). Nenhuma ordem real; nenhum capital. */
 import { api } from "./api";
 
+/** Timeframes-base com fluxo de previsão e simulação. Cada um exige um modelo próprio (nunca o de outro timeframe). */
+export type Timeframe = "5m" | "15m";
+export const TIMEFRAMES: Timeframe[] = ["5m", "15m"];
+export const TF_MINUTES: Record<Timeframe, number> = { "5m": 5, "15m": 15 };
+
 export interface ManualEntry {
   id: number;
   status: "em andamento" | "aguardando dados" | "encerrada";
   kind: "compra" | "acompanhamento";
   version: string;
+  interval: Timeframe;
+  horizon_candles: number;
+  /** Sempre "restante do candle em andamento": a previsão é a da abertura, não uma nova para o tempo restante. */
+  scope: string;
+  next_full_candle_prediction_at: string;
   click_time: string;
   entry_time: string;
   entry_price: number;
@@ -31,6 +41,7 @@ export interface ManualSummary {
 }
 
 export interface ManualList {
+  interval: Timeframe | null;
   entries: ManualEntry[];
   summary: ManualSummary;
   note: string | null;
@@ -38,7 +49,7 @@ export interface ManualList {
 }
 
 export const manual = {
-  list: () => api<ManualList>("/manual/entries"),
+  list: (interval?: Timeframe) => api<ManualList>(`/manual/entries${interval ? `?interval=${interval}` : ""}`),
   enter: (prediction_id: number) =>
     api<ManualEntry>("/manual/entries", {
       method: "POST",

@@ -62,7 +62,14 @@ reenviar ou reiniciar o serviço) não aplica nada, e há chave única por (sess
 `POST /api/sim/sessions/{id}/advance {expected_cursor, steps}` · `POST /api/sim/sessions/{id}/status {action: start|pause|close}` ·
 `GET /api/sim/sessions/{id}/decisions?limit&offset&only_rejected`. Os POSTs exigem o cabeçalho `X-BQL-Client: 1`.
 
-## Simulação manual de entrada (`manual-entry-v1`)
+## Simulação manual de entrada (`manual-entry-v2`)
+
+**v2 (2026-12-08):** o timeframe-base vem da previsão (**5m** ou **15m**, horizonte de 1 candle) e é escolhido no seletor da interface.
+O candle-alvo e o fechamento seguem esse timeframe, e as estatísticas de 5m e 15m ficam separadas (`GET /api/manual/entries?interval=5m`).
+Cada entrada grava o escopo "restante do candle em andamento": a previsão é a da abertura e não vale para o próximo candle completo,
+que só é previsto na abertura dele. Bancos da v1 são migrados com `interval = 15m`. Um modelo de 5m só aparece depois de treinado
+com candles nativos de 5m (plano em `docs/PREREG_E6_5M.md`); o de 15m nunca o substitui.
+
 
 Fluxo: **Prever agora** → **Simular entrada** → resultado automático no fechamento do candle. Não pede capital, quantidade nem dados pessoais.
 

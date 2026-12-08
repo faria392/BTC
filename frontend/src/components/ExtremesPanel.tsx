@@ -1,3 +1,4 @@
+import type { Timeframe } from "../lib/manual";
 import { Card, EstimateStatus } from "./ui";
 
 /**
@@ -9,12 +10,13 @@ import { Card, EstimateStatus } from "./ui";
  * por não estar validada. A função pura continua em lib/extremesBaseline.ts (coberta por testes)
  * e o motor de paper trading usa a versão Python só com dados sintéticos ou da partição autorizada.
  */
-export function ExtremesPanel() {
+export function ExtremesPanel({ timeframe }: { timeframe: Timeframe }) {
   return (
-    <Card title="Extremos do candle de 15 minutos" kind="forecast">
+    <Card title={`Extremos do candle de ${timeframe}`} kind="forecast">
       <div className="space-y-3">
         <p className="rounded border border-down/30 bg-down/10 px-3 py-3 text-sm text-ink-100">
-          Previsão indisponível: o modelo de extremos (E4) ainda não foi treinado e validado.
+          Previsão indisponível: o modelo de extremos de {timeframe} ainda não foi treinado e validado
+          ({timeframe === "15m" ? "E4" : "E6, com os alvos do próprio candle de 5m"}).
         </p>
         <EstimateStatus
           method="Estimativa histórica (sem modelo treinado)"

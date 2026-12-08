@@ -4,7 +4,7 @@ import { brt, bps, pct, usd } from "../lib/format";
 import { Card, EstimateStatus, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
 import { BLOCK_MESSAGE, blockActive, liveAllowed } from "../lib/blocked";
-import { MANUAL_EVENT, manual, type ManualEntry } from "../lib/manual";
+import { MANUAL_EVENT, TF_MINUTES, manual, type ManualEntry, type Timeframe } from "../lib/manual";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -12,7 +12,9 @@ const DECISION = {
   flat: { label: "NÃO OPERAR", cls: "bg-ink-800 text-ink-300 border-ink-600" },
 } as const;
 
-export function PredictionPanel({ capital, onPrediction }: { capital: number; onPrediction?: (p: LivePrediction | null) => void }) {
+export function PredictionPanel({ capital, timeframe, onPrediction }: {
+  capital: number; timeframe: Timeframe; onPrediction?: (p: LivePrediction | null) => void;
+}) {
   const [models, setModels] = useState<ModelMeta[] | null>(null);
   const [modelId, setModelId] = useState<string>("");
   const [pred, setPred] = useState<LivePrediction | null>(null);
@@ -22,6 +24,9 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
   const [entry, setEntry] = useState<ManualEntry | null>(null);
   const [entering, setEntering] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const [now, setNow] = useState(Date.now());
+  // Só modelos treinados no timeframe escolhido: o de 15m nunca substitui o de 5m (horizontes e features diferentes).
+  const tfModels = models?.filter((m) => m.spec.interval === timeframe) ?? null;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,10 +34,22 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
       .then((m) => {
         if (controller.signal.aborted) return;
         setModels(m);
-        if (m.length) setModelId(m[m.length - 1].model_id);
       })
       .catch((e: Error) => { if (!controller.signal.aborted) setErr(e.message); });
     return () => { controller.abort(); request.current?.abort(); };
+  }, []);
+
+  useEffect(() => { // trocar de timeframe limpa a previsão e escolhe o modelo mais recente daquele timeframe
+    setModelId(tfModels?.length ? tfModels[tfModels.length - 1].model_id : "");
+    setPred(null);
+    setEntry(null);
+    onPrediction?.(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeframe, models]);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(t);
   }, []);
 
   useEffect(() => {
@@ -71,7 +88,7 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
   const d = pred ? DECISION[pred.decision] : null;
   return (
     <Card
-      title="Previsão do modelo"
+      title={`Previsão do modelo · base ${timeframe}`}
       kind="forecast"
       actions={
         <div className="flex items-center gap-2">
@@ -82,7 +99,8 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
             value={modelId}
             onChange={(e) => { setModelId(e.target.value); setPred(null); onPrediction?.(null); }}
           >
-            {models?.map((m) => (
+            {!tfModels?.length && <option value="">sem modelo de {timeframe}</option>}
+            {tfModels?.map((m) => (
               <option key={m.model_id} value={m.model_id}>
                 {m.model_name} · {m.spec.interval} h{m.spec.horizon}{m.blocked ? " · treinado com período bloqueado" : ""}
               </option>
@@ -101,31 +119,36 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
     >
       <div className="mb-3">
         <EstimateStatus
-          method="Modelo treinado (regressão logística, 15m)"
-          validation={{ label: "Pendente: sem vantagem líquida demonstrada", ok: false }}
-          availability={blocked
+          method={tfModels?.length ? `Modelo treinado (${tfModels[tfModels.length - 1].model_name}, ${timeframe})` : `Nenhum modelo de ${timeframe}`}
+          validation={{ label: timeframe === "15m" ? "Pendente: sem vantagem líquida demonstrada" : "Pendente: plano E6 ainda não executado", ok: false }}
+          availability={!tfModels?.length
+            ? { label: "Indisponível", tone: "warn" }
+            : blocked
             ? { label: "Bloqueada até 01/01/2027", tone: "blocked" }
             : blockActive()
               ? { label: "Disponível por exceção (desvio D1)", tone: "warn" }
               : { label: "Disponível", tone: "ok" }}
         >
-          <p><strong className="text-ink-300">O que estima:</strong> probabilidade de o próximo candle de 15m fechar acima da abertura e o
-            movimento médio previsto. Não estima máxima, mínima nem intervalo de previsão.</p>
-          <p><strong className="text-ink-300">Evidência:</strong> AUC ≈ 0,55 nos experimentos E1 e E3; a vantagem por operação (~1–4 bps) fica
-            abaixo dos custos (10–23 bps). Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida.</p>
-          <p><strong className="text-ink-300">Dados:</strong> o modelo disponível foi treinado até 07/12/2026, ou seja, com dados do período
-            reservado (01/12/2025 a 31/12/2026). A previsão ao vivo consulta candles atuais.</p>
+          <p><strong className="text-ink-300">O que estima:</strong> probabilidade de o candle de {timeframe} em andamento fechar acima da abertura e o
+            movimento médio previsto, com candles já fechados. Não estima máxima, mínima nem intervalo de previsão.</p>
+          {timeframe === "15m" ? <>
+            <p><strong className="text-ink-300">Evidência:</strong> AUC ≈ 0,55 nos experimentos E1 e E3; a vantagem por operação (~1–4 bps) fica
+              abaixo dos custos (10–23 bps). Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida.</p>
+            <p><strong className="text-ink-300">Dados:</strong> o modelo de 15m disponível foi treinado até 07/12/2026. A previsão ao vivo consulta candles atuais.</p>
+          </> : <p><strong className="text-ink-300">Evidência:</strong> nenhuma ainda. O plano E6 (base 5m) está pré-registrado em
+            docs/PREREG_E6_5M.md e não foi executado. Um modelo de 5m só aparece aqui depois de treinado com candles nativos de 5m.
+            O modelo de 15m não é usado no lugar dele.</p>}
           <p><strong className="text-ink-300">Registro de protocolo:</strong> {blocked ? BLOCK_MESSAGE
             : "o bloqueio do período reservado foi retirado do app por decisão do usuário (desvios D1 e D3), registrado em docs/PREREG_E4_EXTREMES.md."}</p>
         </EstimateStatus>
       </div>
       {err && <Notice tone="error">{err}</Notice>}
-      {models && !models.length && (
+      {tfModels && !tfModels.length && (
         <Notice tone="warn">
-          Previsão indisponível: nenhum modelo treinado está disponível.
+          Previsão indisponível: nenhum modelo de {timeframe} foi treinado.
         </Notice>
       )}
-      {!pred && !err && !blocked && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
+      {!pred && !err && !blocked && tfModels?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
       {pred && d && (
         <div className="space-y-4">
           {expired && <Notice tone="warn">Previsão expirada. Os valores abaixo são da consulta anterior; atualize antes de explorar um novo cenário.</Notice>}
@@ -136,6 +159,19 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
             </span>
           </div>
           <p className="text-sm text-ink-300">{pred.reason}.</p>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 rounded border border-ink-700 p-3 text-xs sm:grid-cols-3">
+            <div><dt className="text-ink-400">Timeframe-base</dt><dd className="text-ink-100">{pred.interval}</dd></div>
+            <div><dt className="text-ink-400">Horizonte</dt><dd className="text-ink-100">{pred.horizon} candle ({horizonLabel(pred.interval, pred.horizon)})</dd></div>
+            <div><dt className="text-ink-400">Candle-alvo</dt><dd className="text-ink-100">{brt(pred.decision_time)} → {brt(pred.exit_time).slice(-5)}</dd></div>
+            <div><dt className="text-ink-400">Previsão feita às</dt><dd className="text-ink-100">{brt(pred.decision_time)} (abertura)</dd></div>
+            <div><dt className="text-ink-400">Encerramento</dt><dd className="text-ink-100">{brt(pred.exit_time)}</dd></div>
+            <div><dt className="text-ink-400">Próximo candle completo</dt><dd className="text-ink-100">previsto às {brt(pred.exit_time).slice(-5)}</dd></div>
+          </dl>
+          <p className="text-xs text-ink-400">
+            Esta é a previsão do <strong className="text-ink-300">candle em andamento</strong>, feita na abertura dele. Simular agora cobre só os
+            ~{Math.max(0, Math.ceil((Date.parse(pred.exit_time) - now) / 60_000))} de {TF_MINUTES[timeframe]} min restantes; não é uma previsão nova
+            para esse restante nem a previsão do próximo candle completo.
+          </p>
           <div className="flex flex-wrap items-center gap-3 rounded border border-ink-700 bg-ink-850 p-3">
             <button
               disabled={expired || entering || entry != null || !pred.prediction_id}

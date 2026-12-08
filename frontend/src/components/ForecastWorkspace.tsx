@@ -6,6 +6,7 @@ import { PredictionPanel } from "./PredictionPanel";
 import { MultiTimeframe } from "./MultiTimeframe";
 import { ExtremesPanel } from "./ExtremesPanel";
 import { ManualEntries } from "./ManualEntries";
+import { TIMEFRAMES, type Timeframe } from "../lib/manual";
 import { SimulationProfilePanel } from "./SimulationProfilePanel";
 import { Card, KindTag, Notice, Stat } from "./ui";
 
@@ -18,18 +19,39 @@ export function ForecastWorkspace({ capital, onPrediction }: {
   const receive = useCallback((p: LivePrediction | null) => {
     onPrediction?.(p);
   }, [onPrediction]);
+  const [timeframe, setTimeframe] = useState<Timeframe>(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("tf"); // ex.: /?tf=5m
+    if (fromUrl === "5m" || fromUrl === "15m") return fromUrl;
+    try { return localStorage.getItem("bql.timeframe") === "5m" ? "5m" : "15m"; } catch { return "15m"; }
+  });
+  function pick(tf: Timeframe) {
+    setTimeframe(tf);
+    try { localStorage.setItem("bql.timeframe", tf); } catch { /* sem armazenamento: só não lembra a escolha */ }
+  }
   return (
     <section className="space-y-4" aria-label="Previsão e simulação">
-      <div><p className="text-xs uppercase tracking-widest text-forecast">Laboratório de cenários</p>
-        <h2 className="mt-1 text-xl font-semibold">Entenda a previsão antes de simular</h2></div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><p className="text-xs uppercase tracking-widest text-forecast">Laboratório de cenários</p>
+          <h2 className="mt-1 text-xl font-semibold">Entenda a previsão antes de simular</h2></div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-ink-400">Timeframe-base</span>
+          <div className="flex rounded-lg border border-ink-600 p-1" role="group" aria-label="Timeframe-base">
+            {TIMEFRAMES.map((tf) => (
+              <button key={tf} aria-pressed={timeframe === tf} onClick={() => pick(tf)}
+                className={`rounded px-4 py-1.5 text-sm ${timeframe === tf ? "bg-forecast/15 text-forecast" : "text-ink-300"}`}>{tf}</button>
+            ))}
+          </div>
+          <span className="text-xs text-ink-400">horizonte: 1 candle</span>
+        </div>
+      </div>
       <div className="grid items-start gap-4 2xl:grid-cols-2">
         <div className="space-y-4">
-          <PredictionPanel capital={capital} onPrediction={receive} />
-          <ManualEntries />
+          <PredictionPanel capital={capital} timeframe={timeframe} onPrediction={receive} />
+          <ManualEntries timeframe={timeframe} />
         </div>
         <OperationCalculator />
       </div>
-      <ExtremesPanel />
+      <ExtremesPanel timeframe={timeframe} />
       <Card title="Análise de múltiplos timeframes" kind="forecast">
         <MultiTimeframe />
         <details className="mt-3 text-xs text-ink-400">

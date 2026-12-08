@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { brt, countdown, usd } from "../lib/format";
-import { MANUAL_EVENT, manual, type ManualEntry, type ManualList } from "../lib/manual";
+import { MANUAL_EVENT, manual, type ManualEntry, type ManualList, type Timeframe } from "../lib/manual";
 import { Card, Notice, Stat } from "./ui";
 
 const pc = (x: number | null | undefined, d = 3) => (x == null ? "—" : `${x > 0 ? "+" : ""}${(x * 100).toFixed(d)}%`);
 const HIT = { acerto: "text-up", erro: "text-down", empate: "text-ink-300" } as const;
 
 /** Histórico das simulações manuais: entradas fictícias encerradas no fechamento do candle-alvo. */
-export function ManualEntries() {
+export function ManualEntries({ timeframe }: { timeframe: Timeframe }) {
   const [data, setData] = useState<ManualList | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
 
-  const load = useCallback(() => manual.list().then((d) => { setData(d); setErr(null); }).catch((e: Error) => setErr(e.message)), []);
+  const load = useCallback(() => manual.list(timeframe).then((d) => { setData(d); setErr(null); }).catch((e: Error) => setErr(e.message)), [timeframe]);
   useEffect(() => {
     void load();
     const on = () => void load();
@@ -33,10 +33,11 @@ export function ManualEntries() {
   const s = data?.summary;
   const c = data?.conventions;
   return (
-    <Card title="Simulações de entrada" kind="hypothetical">
+    <Card title={`Simulações de entrada · base ${timeframe}`} kind="hypothetical">
       {err && <Notice tone="error">{err}</Notice>}
       {data?.note && <Notice tone="warn">{data.note}</Notice>}
-      {s && s.total === 0 && <p className="text-sm text-ink-400">Nenhuma simulação ainda. Use “Prever agora” e depois “Simular entrada”.</p>}
+      {s && s.total === 0 && <p className="text-sm text-ink-400">Nenhuma simulação de {timeframe} ainda. Use “Prever agora” e depois “Simular entrada”.
+        As estatísticas de 5m e de 15m ficam separadas.</p>}
       {s && s.total > 0 && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -60,8 +61,9 @@ export function ManualEntries() {
           <summary className="cursor-pointer text-ink-300">Como a simulação é calculada</summary>
           <div className="mt-2 space-y-1.5">
             <p><strong className="text-ink-300">Entrada:</strong> o primeiro negócio da Binance depois do clique (preço e horário reais da exchange).</p>
-            <p><strong className="text-ink-300">Saída:</strong> o fechamento do candle de 15m em que a entrada ocorreu, que é uma aproximação de execução.
-              Uma entrada às 14:07 dura até 14:15, ou seja, oito minutos. Só conta o movimento depois da entrada.</p>
+            <p><strong className="text-ink-300">Saída:</strong> o fechamento do candle do timeframe-base em que a entrada ocorreu, que é uma aproximação
+              de execução. Uma entrada às 14:07 num candle de 15m dura até 14:15, ou seja, oito minutos; num candle de 5m, dura até 14:10. Só conta
+              o movimento depois da entrada.</p>
             <p><strong className="text-ink-300">Previsão:</strong> é a do modelo na abertura do candle, copiada no momento da entrada. Ela não é uma nova
               previsão para os minutos restantes e nunca é alterada depois.</p>
             <p><strong className="text-ink-300">Custos:</strong> taxa de {c.fee_bps_per_side} bps e slippage de {c.slippage_bps_per_side} bps por lado,
@@ -106,7 +108,7 @@ function EntryRow({ e, now }: { e: ManualEntry; now: number }) {
           : <span className="sm:col-span-2 text-ink-400">Sem resultado financeiro: não existe venda a descoberto em spot.</span>}
       </div>
       <p className="mt-1 text-[11px] text-ink-400">
-        {minutes} min simulados · previsão #{e.prediction.id} feita na abertura do candle ({brt(e.prediction.made_at)}), não refeita para o
+        base {e.interval} · {minutes} min simulados (restante do candle em andamento) · previsão #{e.prediction.id} feita na abertura do candle ({brt(e.prediction.made_at)}), não refeita para o
         tempo restante · {e.prediction.model_id} · saída no fechamento do candle (aproximação de execução)
       </p>
     </div>

@@ -105,6 +105,19 @@ def cmd_serve(a: argparse.Namespace) -> None:
     uvicorn.run("btcquant.api.main:app", host=s.api_host, port=a.port or s.api_port, reload=a.reload)
 
 
+def cmd_snapshot(a: argparse.Namespace) -> None:
+    from .data.snapshot import fetch_snapshot
+
+    s = get_settings()
+    cutoff = pd.Timestamp(a.cutoff)
+    cutoff = cutoff.tz_localize("UTC") if cutoff.tzinfo is None else cutoff.tz_convert("UTC")
+    for iv in a.interval:
+        meta = fetch_snapshot(s.data_dir, a.name, iv, cutoff, s.symbol, pd.Timestamp(a.start, tz="UTC"))
+        v = meta["validation"]
+        print(f"{a.name}/{iv}: {v['rows']} candles, {v['first_open_time']} → {v['last_open_time']}, "
+              f"ausentes {v['missing_candles']}, volume zero {v['zero_volume_candles']}, fingerprint {meta['fingerprint']}")
+
+
 # Comandos que baixam dados atuais ou leem data/raw inteiro (que contém o período bloqueado).
 BLOCKED_COMMANDS = frozenset({"fetch", "quality", "experiment", "train", "paper"})
 
@@ -157,6 +170,13 @@ def build_parser() -> argparse.ArgumentParser:
     pp.add_argument("--model-path", required=True)
     pp.add_argument("--once", action="store_true")
     pp.set_defaults(func=cmd_paper)
+
+    sn = sub.add_parser("snapshot", help="baixa um snapshot congelado (corte exclusivo, nunca sobrescreve)")
+    sn.add_argument("--name", required=True)
+    sn.add_argument("--interval", nargs="+", required=True)
+    sn.add_argument("--cutoff", required=True, help="corte exclusivo, ISO UTC (ex.: 2026-12-08T00:00:00Z)")
+    sn.add_argument("--start", default="2021-12-08")
+    sn.set_defaults(func=cmd_snapshot)
 
     sv = sub.add_parser("serve", help="inicia a API FastAPI")
     sv.add_argument("--port", type=int, default=None)

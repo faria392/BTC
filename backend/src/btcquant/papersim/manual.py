@@ -3,9 +3,12 @@
 Contrato (versão ``manual-entry-v1``):
 - Toda previsão servida por ``/api/predict/latest`` é guardada aqui (somente inserção) e recebe um ``prediction_id``.
   A previsão foi feita na **abertura** do candle (com candles já fechados); ela não é refeita para o tempo restante.
+- **Timeframe-base** vem da previsão (5m ou 15m; horizonte de 1 candle). Estatísticas de timeframes diferentes não se misturam.
 - **Entrada:** o primeiro negócio da Binance com horário >= instante do clique (relógio do servidor da Binance).
-  O candle-alvo é o candle de 15m que contém essa entrada; a saída é o **fechamento desse candle**. Uma entrada às
-  14:07 num candle que fecha às 14:15 dura 8 minutos: só o movimento depois da entrada conta.
+  O candle-alvo é o candle do timeframe-base que contém essa entrada; a saída é o **fechamento desse candle**. Uma
+  entrada às 14:07 num candle de 15m que fecha às 14:15 dura 8 minutos: só o movimento depois da entrada conta.
+- **Escopo:** a previsão disponível é a do candle em andamento, feita na abertura dele. A simulação cobre só o
+  **restante** desse candle; não é uma previsão do próximo candle completo (que só existe na abertura dele).
 - **Saída:** preço de fechamento do candle-alvo (aproximação de execução), lido só quando o candle está fechado.
   Sem candle fechado → "aguardando dados"; nada é inventado.
 - **Compra spot, sem alavancagem.** Previsão de alta → "compra simulada", com retorno bruto e líquido.
@@ -26,8 +29,10 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-VERSION = "manual-entry-v1"
-STEP_MS = 15 * 60_000
+from ..data.schema import INTERVAL_MS
+
+VERSION = "manual-entry-v2"  # v2: timeframe-base variável (5m ou 15m); v1 era só 15m
+SCOPE = "restante do candle em andamento"
 FEE_BPS = 10.0
 SLIPPAGE_BPS = 1.5
 
@@ -43,7 +48,8 @@ CREATE TABLE IF NOT EXISTS manual_entries (
     version TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('compra', 'acompanhamento')),
     click_ms INTEGER NOT NULL, entry_ms INTEGER NOT NULL, entry_price REAL NOT NULL,
     target_open_ms INTEGER NOT NULL, exit_ms INTEGER NOT NULL, predicted_direction TEXT NOT NULL,
-    model_decision TEXT NOT NULL, fee_bps REAL NOT NULL, slippage_bps REAL NOT NULL, created_at_utc TEXT NOT NULL
+    model_decision TEXT NOT NULL, fee_bps REAL NOT NULL, slippage_bps REAL NOT NULL, created_at_utc TEXT NOT NULL,
+    interval TEXT NOT NULL DEFAULT '15m', scope TEXT NOT NULL DEFAULT 'restante do candle em andamento'
 );
 CREATE TABLE IF NOT EXISTS manual_results (
     entry_id INTEGER PRIMARY KEY REFERENCES manual_entries(id), resolved_at_utc TEXT NOT NULL,
@@ -95,6 +101,11 @@ class ManualStore:
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(SCHEMA + TRIGGERS)
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(manual_entries)")}
+        for col, ddl in (("interval", "TEXT NOT NULL DEFAULT '15m'"),
+                         ("scope", "TEXT NOT NULL DEFAULT 'restante do candle em andamento'")):
+            if col not in cols:  # migração de bancos v1 (só 15m); ALTER não altera linhas existentes
+                self._conn.execute(f"ALTER TABLE manual_entries ADD COLUMN {col} {ddl}")
         self._lock = threading.Lock()
 
     def close(self) -> None:
@@ -142,8 +153,12 @@ class ManualStore:
         if trade is None:
             raise ManualError("Sem negócio na Binance logo após o clique. Tente de novo.")
         entry_ms, entry_px = trade
-        target_open = entry_ms - entry_ms % STEP_MS
-        exit_ms = target_open + STEP_MS
+        interval = str(pred.get("interval", "15m"))
+        if interval not in INTERVAL_MS:
+            raise ManualError(f"Timeframe desconhecido na previsão: {interval}")
+        step = INTERVAL_MS[interval]
+        target_open = entry_ms - entry_ms % step
+        exit_ms = target_open + step
         if exit_ms > horizon_end:
             raise ManualError("A entrada caiu depois do horizonte da previsão. Clique em “Prever agora”.")
         predicted = "alta" if float(pred["p_up"]) >= 0.5 else "baixa"
@@ -153,10 +168,10 @@ class ManualStore:
                 with self._conn:
                     cur = self._conn.execute(
                         "INSERT INTO manual_entries (prediction_id, version, kind, click_ms, entry_ms, entry_price, target_open_ms,"
-                        " exit_ms, predicted_direction, model_decision, fee_bps, slippage_bps, created_at_utc)"
-                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        " exit_ms, predicted_direction, model_decision, fee_bps, slippage_bps, created_at_utc, interval, scope)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (pid, VERSION, kind, click, entry_ms, entry_px, target_open, exit_ms, predicted, pred["decision"],
-                         FEE_BPS, SLIPPAGE_BPS, datetime.now(UTC).isoformat(timespec="seconds")))
+                         FEE_BPS, SLIPPAGE_BPS, datetime.now(UTC).isoformat(timespec="seconds"), interval, SCOPE))
                     eid = int(cur.lastrowid)
             except sqlite3.IntegrityError:  # clique simultâneo: a outra requisição já gravou
                 eid = int(self._conn.execute("SELECT id FROM manual_entries WHERE prediction_id = ?", (pid,)).fetchone()["id"])
@@ -170,7 +185,7 @@ class ManualStore:
             "WHERE r.entry_id IS NULL AND e.exit_ms <= ?", (now_ms,)).fetchall()
         done = 0
         for e in rows:
-            k = client.closed_kline(symbol, "15m", e["target_open_ms"])
+            k = client.closed_kline(symbol, e["interval"], e["target_open_ms"])
             if k is None:
                 continue  # aguardando dados
             res = outcome(e["kind"], e["predicted_direction"], e["entry_price"], k["close"], e["fee_bps"], e["slippage_bps"])
@@ -199,6 +214,8 @@ class ManualStore:
             status = "aguardando dados"
         return {
             "id": d["id"], "status": status, "kind": d["kind"], "version": d["version"],
+            "interval": d["interval"], "horizon_candles": int(pred.get("horizon", 1)), "scope": d["scope"],
+            "next_full_candle_prediction_at": _iso_ms(d["exit_ms"]),
             "entry_time": _iso_ms(d["entry_ms"]), "click_time": _iso_ms(d["click_ms"]), "entry_price": d["entry_price"],
             "target_open": _iso_ms(d["target_open_ms"]), "exit_time": _iso_ms(d["exit_ms"]),
             "duration_s": (d["exit_ms"] - d["entry_ms"]) / 1000,
@@ -220,12 +237,17 @@ class ManualStore:
         row = self._conn.execute(self._SELECT + " WHERE e.id = ?", (eid,)).fetchone()
         return self._row(row, now_ms if now_ms is not None else int(time.time() * 1000))
 
-    def entries(self, now_ms: int, limit: int = 500) -> list[dict]:
-        return [self._row(r, now_ms) for r in self._conn.execute(self._SELECT + " ORDER BY e.id DESC LIMIT ?", (limit,))]
+    def entries(self, now_ms: int, limit: int = 500, interval: str | None = None) -> list[dict]:
+        q, args = self._SELECT, []
+        if interval:
+            q += " WHERE e.interval = ?"
+            args.append(interval)
+        q += " ORDER BY e.id DESC LIMIT ?"
+        return [self._row(r, now_ms) for r in self._conn.execute(q, (*args, limit))]
 
-    def summary(self, now_ms: int) -> dict:
+    def summary(self, now_ms: int, interval: str | None = None) -> dict:
         """Denominadores explícitos. Médias são por simulação; nunca soma de percentuais como carteira."""
-        es = self.entries(now_ms, limit=100_000)
+        es = self.entries(now_ms, limit=100_000, interval=interval)
         closed = [e for e in es if e["status"] == "encerrada"]
         hits = sum(e["result"]["hit"] == "acerto" for e in closed)
         misses = sum(e["result"]["hit"] == "erro" for e in closed)

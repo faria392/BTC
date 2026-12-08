@@ -19,10 +19,11 @@ T0 = int(pd.Timestamp("2026-12-08T14:00:00Z").timestamp() * 1000)  # início do 
 MIN = 60_000
 
 
-def pred(p_up=0.53, decision="flat", t0=T0, model="logistic_15m_h1_x"):
-    return {"model_id": model, "model_name": "logistic", "interval": "15m", "horizon": 1,
+def pred(p_up=0.53, decision="flat", t0=T0, model="logistic_15m_h1_x", interval="15m"):
+    step = {"5m": 5, "15m": 15}[interval] * MIN
+    return {"model_id": model, "model_name": "logistic", "interval": interval, "horizon": 1,
             "decision_time": pd.Timestamp(t0, unit="ms", tz="UTC").isoformat(),
-            "exit_time": pd.Timestamp(t0 + 15 * MIN, unit="ms", tz="UTC").isoformat(),
+            "exit_time": pd.Timestamp(t0 + step, unit="ms", tz="UTC").isoformat(),
             "p_up": p_up, "p_down": 1 - p_up, "mu": 0.0001, "decision": decision}
 
 
@@ -47,10 +48,12 @@ class FakeClient:
         return start_ms + 300, self.trade_px
 
     def closed_kline(self, symbol, interval, open_ms):
-        if not self.kline_ready or self.now < open_ms + 15 * MIN:
+        self.kline_intervals = [*getattr(self, "kline_intervals", []), interval]
+        step = {"5m": 5, "15m": 15}[interval] * MIN
+        if not self.kline_ready or self.now < open_ms + step:
             return None
         return {"open_time": open_ms, "open": 99.0, "high": 101.0, "low": 98.0, "close": self.close_px,
-                "close_time": open_ms + 15 * MIN - 1}
+                "close_time": open_ms + step - 1}
 
 
 def test_net_return_convention_exact():
@@ -208,4 +211,65 @@ def test_api_flow(tmp_path, monkeypatch):
     clock["now"] = T0 + 16 * MIN
     body = c.get("/api/manual/entries").json()
     assert body["entries"][0]["status"] == "encerrada" and body["summary"]["closed"] == 1
-    assert body["conventions"] == {"version": "manual-entry-v1", "fee_bps_per_side": 10.0, "slippage_bps_per_side": 1.5}
+    assert body["conventions"] == {"version": "manual-entry-v2", "fee_bps_per_side": 10.0, "slippage_bps_per_side": 1.5}
+
+
+# ----------------------------------------------------------------------------------------------- base 5m
+def test_5m_entry_closes_at_end_of_5m_candle_and_reads_5m_kline():
+    st = ManualStore(":memory:")
+    pid = st.record_prediction(pred(p_up=0.6, interval="5m", model="logistic_5m_h1_x"))
+    cl = FakeClient(now=T0 + 2 * MIN, close_px=100.2)  # clique 2 min depois da abertura do candle de 5m
+    e = st.enter(pid, cl, "BTCUSDT")
+    assert e["interval"] == "5m" and e["scope"] == "restante do candle em andamento"
+    assert e["exit_time"] == pd.Timestamp(T0 + 5 * MIN, unit="ms", tz="UTC").isoformat()
+    assert e["duration_s"] == pytest.approx(3 * 60 - 0.3)
+    assert e["next_full_candle_prediction_at"] == e["exit_time"]  # o próximo candle completo só é previsto na abertura dele
+    cl.now = T0 + 6 * MIN
+    st.resolve_pending(cl, "BTCUSDT", cl.now)
+    assert cl.kline_intervals == ["5m"]
+    assert st.entries(cl.now)[0]["result"]["exit_price"] == 100.2
+
+
+def test_5m_prediction_expires_after_5_minutes():
+    st = ManualStore(":memory:")
+    pid = st.record_prediction(pred(interval="5m", model="logistic_5m_h1_x"))
+    with pytest.raises(ManualError, match="expirada"):
+        st.enter(pid, FakeClient(now=T0 + 5 * MIN), "BTCUSDT")
+
+
+def test_statistics_never_mix_timeframes():
+    st = ManualStore(":memory:")
+    for interval, model, close in (("5m", "m5", 100.5), ("15m", "m15", 99.0)):
+        pid = st.record_prediction(pred(p_up=0.6, interval=interval, model=model))
+        cl = FakeClient(now=T0 + MIN, close_px=close)
+        st.enter(pid, cl, "BTCUSDT")
+        cl.now = T0 + 16 * MIN
+        st.resolve_pending(cl, "BTCUSDT", cl.now)
+    now = T0 + 16 * MIN
+    s5, s15, all_ = st.summary(now, "5m"), st.summary(now, "15m"), st.summary(now)
+    assert (s5["closed"], s5["hits"], s5["misses"]) == (1, 1, 0)
+    assert (s15["closed"], s15["hits"], s15["misses"]) == (1, 0, 1)
+    assert all_["closed"] == 2
+    assert [e["interval"] for e in st.entries(now, interval="5m")] == ["5m"]
+
+
+def test_migrates_v1_database_without_touching_rows(tmp_path):
+    path = tmp_path / "old.sqlite3"
+    con = sqlite3.connect(path)
+    con.executescript("""
+    CREATE TABLE served_predictions (id INTEGER PRIMARY KEY AUTOINCREMENT, served_at_utc TEXT NOT NULL, model_id TEXT NOT NULL,
+      decision_time TEXT NOT NULL, exit_time TEXT NOT NULL, payload_json TEXT NOT NULL, UNIQUE (model_id, decision_time));
+    CREATE TABLE manual_entries (id INTEGER PRIMARY KEY AUTOINCREMENT, prediction_id INTEGER NOT NULL UNIQUE,
+      version TEXT NOT NULL, kind TEXT NOT NULL, click_ms INTEGER NOT NULL, entry_ms INTEGER NOT NULL, entry_price REAL NOT NULL,
+      target_open_ms INTEGER NOT NULL, exit_ms INTEGER NOT NULL, predicted_direction TEXT NOT NULL, model_decision TEXT NOT NULL,
+      fee_bps REAL NOT NULL, slippage_bps REAL NOT NULL, created_at_utc TEXT NOT NULL);
+    """)
+    con.execute("INSERT INTO served_predictions VALUES (1, 'x', 'm', ?, ?, ?)",
+                (pred()["decision_time"], pred()["exit_time"], __import__("json").dumps(pred())))
+    con.execute("INSERT INTO manual_entries VALUES (1, 1, 'manual-entry-v1', 'compra', ?, ?, 100.0, ?, ?, 'alta', 'flat', 10, 1.5, 'x')",
+                (T0 + MIN, T0 + MIN, T0, T0 + 15 * MIN))
+    con.commit()
+    con.close()
+    st = ManualStore(path)
+    e = st.entries(T0 + 2 * MIN)[0]
+    assert e["interval"] == "15m" and e["version"] == "manual-entry-v1"
