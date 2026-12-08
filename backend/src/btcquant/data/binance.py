@@ -95,6 +95,23 @@ class BinanceClient:
     def ticker_price(self, symbol: str) -> float:
         return float(self._get("/api/v3/ticker/price", {"symbol": symbol}).json()["price"])
 
+    def first_trade_after(self, symbol: str, start_ms: int) -> tuple[int, float] | None:
+        """Primeiro negócio agregado com horário >= ``start_ms``: (horário em ms, preço). None se ainda não houve."""
+        rows = self._get("/api/v3/aggTrades", {"symbol": symbol, "startTime": int(start_ms), "limit": 1}).json()
+        if not rows:
+            return None
+        return int(rows[0]["T"]), float(rows[0]["p"])
+
+    def closed_kline(self, symbol: str, interval: str, open_ms: int) -> dict | None:
+        """O candle que abre em ``open_ms``, só se já estiver fechado (close_time < horário do servidor)."""
+        now = self.server_time_ms()
+        rows = self._get("/api/v3/klines", {"symbol": symbol, "interval": interval, "startTime": int(open_ms), "limit": 1}).json()
+        if not rows or int(rows[0][0]) != int(open_ms) or int(rows[0][6]) >= now:
+            return None
+        k = rows[0]
+        return {"open_time": int(k[0]), "open": float(k[1]), "high": float(k[2]), "low": float(k[3]),
+                "close": float(k[4]), "close_time": int(k[6])}
+
     # --------------------------------------------------------------- klines
     def iter_klines(
         self, symbol: str, interval: str, start_ms: int, end_ms: int | None = None

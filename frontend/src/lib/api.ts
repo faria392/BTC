@@ -194,6 +194,8 @@ export interface ModelMeta {
 }
 
 export interface LivePrediction {
+  /** Id da previsão guardada no backend (somente inserção), usado pela simulação manual de entrada. */
+  prediction_id: number;
   model_id: string;
   model_name: string;
   interval: string;

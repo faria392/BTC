@@ -26,12 +26,13 @@ from .test_dev_partition import FakeClient, _rows
 
 def test_block_window():
     assert BLOCK_START == pd.Timestamp("2025-12-01T00:00:00Z")
-    assert block_active(pd.Timestamp("2026-12-07T12:00Z"))
-    assert block_active(pd.Timestamp("2026-12-31T23:59:59Z"))
-    assert not block_active(BLOCK_END)
+    # regra original (sem o desvio D3)
+    assert block_active(pd.Timestamp("2026-12-07T12:00Z"), lifted=False)
+    assert block_active(pd.Timestamp("2026-12-31T23:59:59Z"), lifted=False)
+    assert not block_active(BLOCK_END, lifted=False)
     with pytest.raises(BlockedPeriodError):
-        assert_live_allowed(pd.Timestamp("2025-12-01T00:00Z"))
-    assert_live_allowed(pd.Timestamp("2027-01-02T00:00Z"))
+        assert_live_allowed(pd.Timestamp("2025-12-01T00:00Z"), lifted=False)
+    assert_live_allowed(pd.Timestamp("2027-01-02T00:00Z"), lifted=False)
 
 
 @pytest.mark.parametrize(
@@ -52,7 +53,16 @@ def test_deviation_d1_releases_only_live_display():
     import btcquant.blocked as b
     assert b.LIVE_DISPLAY_RELEASED is True  # desvio D1, decisão do usuário em 2026-12-07
     assert b.live_allowed(pd.Timestamp("2026-12-07T12:00Z"))
-    assert b.block_active(pd.Timestamp("2026-12-07T12:00Z"))  # pesquisa continua bloqueada
+    assert b.block_active(pd.Timestamp("2026-12-07T12:00Z"), lifted=False)
+
+
+def test_deviation_d3_lifts_app_block_but_not_research_partition():
+    import btcquant.blocked as b
+    from btcquant.data.dev_partition import DEV_CUTOFF
+    assert b.BLOCK_LIFTED is True  # desvio D3, decisão do usuário em 2026-12-08
+    assert not b.block_active(pd.Timestamp("2026-12-08T12:00Z"))
+    b.assert_live_allowed(pd.Timestamp("2026-12-08T12:00Z"))
+    assert DEV_CUTOFF == pd.Timestamp("2025-12-01T00:00Z")  # a partição da pesquisa (E4) não muda
 
 
 @pytest.fixture

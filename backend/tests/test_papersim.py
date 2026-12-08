@@ -191,11 +191,14 @@ def test_policy_and_param_validation():
 
 
 def test_prospective_blocked_until_2027_and_needs_explicit_flag():
-    ok, why = sources.prospective_status(True, pd.Timestamp("2026-12-08T12:00Z"))
+    ok, why = sources.prospective_status(True, pd.Timestamp("2026-12-08T12:00Z"), lifted=False)
     assert not ok and "01/01/2027" in why
-    ok, why = sources.prospective_status(False, pd.Timestamp("2027-02-01T00:00Z"))
+    ok, why = sources.prospective_status(False, pd.Timestamp("2027-02-01T00:00Z"), lifted=False)
     assert not ok and "BTCQ_PAPER_PROSPECTIVE" in why
-    assert sources.prospective_status(True, pd.Timestamp("2027-02-01T00:00Z"))[0]
+    assert sources.prospective_status(True, pd.Timestamp("2027-02-01T00:00Z"), lifted=False)[0]
+    # desvio D3: sem bloqueio, só a ativação explícita continua exigida
+    assert sources.prospective_status(True, pd.Timestamp("2026-12-08T12:00Z"))[0]
+    assert not sources.prospective_status(False, pd.Timestamp("2026-12-08T12:00Z"))[0]
 
 
 def test_prospective_requests_start_at_block_end_and_refuses_blocked_rows():
@@ -210,12 +213,12 @@ def test_prospective_requests_start_at_block_end_and_refuses_blocked_rows():
 
     now = pd.Timestamp("2027-02-01T00:00Z")
     good = Fake("2027-01-01T00:00Z")
-    sources.prospective(good, "BTCUSDT", True, now)
+    sources.prospective(good, "BTCUSDT", True, now, lifted=False)
     assert good.calls == [int(BLOCK_END.timestamp() * 1000)]
     with pytest.raises(BlockedPeriodError):
-        sources.prospective(Fake("2026-12-31T23:30Z"), "BTCUSDT", True, now)
+        sources.prospective(Fake("2026-12-31T23:30Z"), "BTCUSDT", True, now, lifted=False)
     with pytest.raises(BlockedPeriodError):
-        sources.prospective(good, "BTCUSDT", True, pd.Timestamp("2026-12-08T00:00Z"))
+        sources.prospective(good, "BTCUSDT", True, pd.Timestamp("2026-12-08T00:00Z"), lifted=False)
 
 
 # ------------------------------------------------------------------------------------------------- API
@@ -267,9 +270,9 @@ def test_api_replay_uses_only_authorized_partition(api):
     assert bad.status_code == 422
 
 
-def test_api_prospective_refused_during_block(api):
+def test_api_prospective_requires_explicit_activation(api):
     r = api.post("/api/sim/sessions", json={"mode": "prospective"}, headers=H)
-    assert r.status_code == 423 and "01/01/2027" in r.json()["detail"]
+    assert r.status_code == 423 and "BTCQ_PAPER_PROSPECTIVE" in r.json()["detail"]
 
 
 def test_api_rejects_leverage(api):

@@ -28,6 +28,11 @@ LIVE_FEATURES_EARLIEST = pd.Timestamp("2027-01-29T00:00:00Z")
 # seleção, avaliação), relatórios E1/E2, paper trading e comandos da CLI continuam bloqueados.
 LIVE_DISPLAY_RELEASED = True
 
+# Desvio D3 (decisão do usuário, 2026-12-08): o bloqueio deixa de valer no APP (dados ao vivo, previsões, gráficos,
+# relatórios, paper trading e CLI). O protocolo do E4 NÃO muda: a pesquisa continua lendo só a partição autorizada
+# (``data/dev``, < 2025-12-01) por construção do carregador, e o período reservado segue como holdout "visto".
+BLOCK_LIFTED = True
+
 MESSAGE = (
     "Período bloqueado de 01/12/2025 a 31/12/2026: esta função consultaria dados desse período e está "
     "desativada até 01/01/2027. Use a reprodução histórica (candles anteriores a 01/12/2025)."
@@ -43,13 +48,16 @@ def _now(now: datetime | pd.Timestamp | None) -> pd.Timestamp:
     return t.tz_localize("UTC") if t.tzinfo is None else t.tz_convert("UTC")
 
 
-def block_active(now: datetime | pd.Timestamp | None = None) -> bool:
+def block_active(now: datetime | pd.Timestamp | None = None, lifted: bool | None = None) -> bool:
+    """Bloqueio vigente? Com o desvio D3 (``BLOCK_LIFTED``), sempre False; ``lifted=False`` testa a regra original."""
+    if BLOCK_LIFTED if lifted is None else lifted:
+        return False
     return _now(now) < BLOCK_END
 
 
-def assert_live_allowed(now: datetime | pd.Timestamp | None = None) -> None:
+def assert_live_allowed(now: datetime | pd.Timestamp | None = None, lifted: bool | None = None) -> None:
     """Recusa qualquer consulta a dados atuais enquanto o bloqueio estiver ativo."""
-    if block_active(now):
+    if block_active(now, lifted):
         raise BlockedPeriodError(MESSAGE)
 
 

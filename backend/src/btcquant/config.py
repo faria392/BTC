@@ -58,6 +58,11 @@ class Settings:
         return self.data_dir / "papersim.sqlite3"
 
     @property
+    def manual_db_path(self) -> Path:
+        """Previsões servidas e simulações manuais de entrada."""
+        return self.data_dir / "manual_sim.sqlite3"
+
+    @property
     def paper_prospective_enabled(self) -> bool:
         """Ativação explícita da coleta prospectiva (só vale a partir de 2027-01-01). Variável BTCQ_PAPER_PROSPECTIVE=1."""
         return os.environ.get("BTCQ_PAPER_PROSPECTIVE", "") == "1"

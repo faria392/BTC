@@ -5,6 +5,7 @@ import { scenarioResults } from "../lib/scenarios";
 import { PredictionPanel } from "./PredictionPanel";
 import { MultiTimeframe } from "./MultiTimeframe";
 import { ExtremesPanel } from "./ExtremesPanel";
+import { ManualEntries } from "./ManualEntries";
 import { SimulationProfilePanel } from "./SimulationProfilePanel";
 import { Card, KindTag, Notice, Stat } from "./ui";
 
@@ -22,7 +23,10 @@ export function ForecastWorkspace({ capital, onPrediction }: {
       <div><p className="text-xs uppercase tracking-widest text-forecast">Laboratório de cenários</p>
         <h2 className="mt-1 text-xl font-semibold">Entenda a previsão antes de simular</h2></div>
       <div className="grid items-start gap-4 2xl:grid-cols-2">
-        <PredictionPanel capital={capital} onPrediction={receive} />
+        <div className="space-y-4">
+          <PredictionPanel capital={capital} onPrediction={receive} />
+          <ManualEntries />
+        </div>
         <OperationCalculator />
       </div>
       <ExtremesPanel />

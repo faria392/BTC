@@ -10,7 +10,7 @@ pede credenciais.
 |---|---|---|
 | **Sintético** | Passeio aleatório gerado por semente (σ ≈ 0,25% por candle), datas fictícias a partir de 2000-01-01 | Disponível |
 | **Replay histórico** | Partição autorizada `data/dev` (candles de 15m fechados antes de 01/12/2025) | Disponível |
-| **Prospectivo** | Binance spot, candles fechados **a partir de 01/01/2027** | Bloqueado até 01/01/2027; depois, só com `BTCQ_PAPER_PROSPECTIVE=1` |
+| **Prospectivo** | Binance spot, candles fechados recentes | Exige `BTCQ_PAPER_PROSPECTIVE=1` (o bloqueio de datas foi retirado pelo desvio D3) |
 
 O prospectivo pede candles com `startTime = 2027-01-01` na origem e recusa qualquer linha anterior. O histórico de aquecimento
 (672 candles) também precisa ser posterior ao bloqueio, então as primeiras decisões úteis só saem por volta de 08/01/2027. O ledger
@@ -61,3 +61,26 @@ reenviar ou reiniciar o serviço) não aplica nada, e há chave única por (sess
 `GET /api/sim/config` · `GET|POST /api/sim/sessions` · `GET /api/sim/sessions/{id}` ·
 `POST /api/sim/sessions/{id}/advance {expected_cursor, steps}` · `POST /api/sim/sessions/{id}/status {action: start|pause|close}` ·
 `GET /api/sim/sessions/{id}/decisions?limit&offset&only_rejected`. Os POSTs exigem o cabeçalho `X-BQL-Client: 1`.
+
+## Simulação manual de entrada (`manual-entry-v1`)
+
+Fluxo: **Prever agora** → **Simular entrada** → resultado automático no fechamento do candle. Não pede capital, quantidade nem dados pessoais.
+
+- Toda previsão servida por `/api/predict/latest` é guardada (somente inserção) e recebe um `prediction_id`. A previsão é feita na
+  **abertura do candle**, com candles já fechados, e não é refeita para o tempo restante.
+- **Entrada:** o primeiro negócio da Binance (`aggTrades`) com horário igual ou posterior ao clique, pelo relógio do servidor da Binance.
+  Grava preço, horário, candle-alvo, encerramento e uma cópia da previsão, incluindo a decisão original do modelo (por exemplo, "não operar").
+- **Saída:** o fechamento do candle de 15m em que a entrada ocorreu, que é uma aproximação de execução. Entrar às 14:07 num candle que fecha
+  às 14:15 dá 8 minutos de simulação, e só conta o movimento depois da entrada. O resultado só é calculado quando o candle fechado estiver
+  disponível; até lá aparece "aguardando dados", e nada é inventado.
+- **Compra spot, sem alavancagem.** Uma previsão de alta vira compra simulada, com retorno bruto, custos e líquido. Uma previsão de baixa vira
+  **acompanhamento**: conta o acerto da direção, sem resultado financeiro (não existe venda a descoberto).
+- **Custos:** a mesma convenção do motor, com taxa de 10 bps e slippage de 1,5 bps por lado, multiplicativos (≈ 0,23% ida e volta).
+- **Direção:** alta se saída > entrada, baixa se saída < entrada, empate se forem iguais. O acerto da direção é separado do líquido positivo.
+- **Resumo:** encerradas e pendentes; acertos, erros e empates; taxa de acerto = acertos ÷ (acertos + erros), sem os empates; retorno líquido
+  médio = média simples por compra encerrada. Não é a rentabilidade de uma carteira.
+- **Sem duplicatas:** uma simulação por previsão (chave única). Clicar de novo devolve a mesma. O histórico fica em `data/manual_sim.sqlite3`
+  e sobrevive a atualizar a página ou reiniciar o serviço.
+- Rotas: `POST /api/manual/entries {prediction_id}` (cabeçalho `X-BQL-Client: 1`) e `GET /api/manual/entries`, que fecha as pendentes
+  vencidas antes de listar.
+

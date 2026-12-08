@@ -63,3 +63,11 @@ o gráfico usa a reprodução histórica. Depois do bloqueio, `fetchKlines` nunc
 Modos sintético e replay (partição autorizada). O prospectivo fica bloqueado até 2027-01-01 e depois exige `BTCQ_PAPER_PROSPECTIVE=1`.
 Rotas, regras de execução e limitações em [PAPER_TRADING.md](PAPER_TRADING.md).
 
+**Desvio D3 (2026-12-08, decisão do usuário):** o bloqueio de 01/12/2025 a 31/12/2026 foi retirado do app (`BLOCK_LIFTED`).
+As respostas 423 acima deixam de ocorrer. A pesquisa do E4 continua só com `data/dev`.
+
+## Simulação manual de entrada (`/api/manual`)
+
+`POST /api/manual/entries {prediction_id}` registra a entrada (idempotente por previsão); `GET /api/manual/entries` devolve a lista e o resumo.
+`/api/predict/latest` passa a devolver `prediction_id`. Detalhes em [PAPER_TRADING.md](PAPER_TRADING.md).
+

@@ -31,6 +31,7 @@ from ..data.dev_partition import DEV_CUTOFF, dev_path, load_dev_candles, validat
 from ..data.schema import INTERVAL_MS, interval_ms
 from ..models.artifact import list_artifacts, load_artifact, predict_latest
 from ..paper.ledger import Ledger
+from ..papersim.manual import ManualStore
 
 REPORT_ID = re.compile(r"^[0-9A-Za-z_\-]+$")
 CLIENT_HEADER = "X-BQL-Client"
@@ -71,6 +72,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return load_dev_candles(s.data_dir, s.symbol, interval)
         except FileNotFoundError as exc:
             raise HTTPException(404, "Partição autorizada ausente em data/dev (ver docs/PREREG_E3_1H.md, correção 1).") from exc
+
+    manual = ManualStore(s.manual_db_path)
+    app.state.manual = manual
 
     @lru_cache(maxsize=1)
     def ledger() -> Ledger:
@@ -187,9 +191,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             start = now - 1500 * step
             df = client.fetch_closed_klines(s.symbol, art.spec.interval, start - start % step)
         try:
-            return {**predict_latest(art, df), "recorded_in_ledger": False}
+            pred = predict_latest(art, df)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
+        # guarda a previsão servida (somente inserção) para a simulação manual de entrada
+        return {**pred, "prediction_id": manual.record_prediction(pred), "recorded_in_ledger": False}
 
     @app.get("/api/paper/predictions")
     def paper_predictions(limit: int = Query(200, ge=1, le=5000), model_id: str | None = None) -> list[dict]:
@@ -202,9 +208,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lg = ledger()
         return {"models": lg.summary(starting_capital), "chain": lg.verify_chain()}
 
+    from .manual import build_router as build_manual_router  # simulação manual de entrada
     from .sim import build_router  # paper trading com dinheiro fictício
 
     app.include_router(build_router(s, require_client_header))
+    app.include_router(build_manual_router(s, manual, require_client_header, lambda: BinanceClient(s.binance_rest_url)))
     return app
 
 

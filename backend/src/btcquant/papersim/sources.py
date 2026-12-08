@@ -96,25 +96,30 @@ def replay(data_dir: Path, start: pd.Timestamp, n: int) -> Candles:
 
 
 # ---------------------------------------------------------------------------------------------- prospectivo
-def prospective_status(enabled: bool, now: datetime | None = None) -> tuple[bool, str]:
-    """Disponível só depois do bloqueio **e** com ativação explícita (BTCQ_PAPER_PROSPECTIVE=1)."""
-    if block_active(now):
+def prospective_status(enabled: bool, now: datetime | None = None, lifted: bool | None = None) -> tuple[bool, str]:
+    """Disponível sem bloqueio vigente (D3 retira o bloqueio) **e** com ativação explícita (BTCQ_PAPER_PROSPECTIVE=1)."""
+    if block_active(now, lifted):
         return False, "Bloqueado até 01/01/2027 pelo protocolo de pesquisa (período reservado de 01/12/2025 a 31/12/2026)."
     if not enabled:
         return False, "Preparado, mas desativado: defina BTCQ_PAPER_PROSPECTIVE=1 e reinicie o backend para ativar."
-    return True, "Coleta prospectiva ativa: só candles fechados a partir de 01/01/2027."
+    return True, "Coleta prospectiva ativa: candles fechados da Binance."
 
 
-def prospective(client, symbol: str, enabled: bool, now: datetime | None = None) -> Candles:
-    """Candles fechados da Binance desde ``BLOCK_END``. O histórico de aquecimento também vem só de 2027."""
-    ok, why = prospective_status(enabled, now)
+def prospective(client, symbol: str, enabled: bool, now: datetime | None = None, lifted: bool | None = None) -> Candles:
+    """Candles fechados da Binance. Com o bloqueio vigente, só desde ``BLOCK_END``; sem ele (D3), os mais recentes."""
+    ok, why = prospective_status(enabled, now, lifted)
     if not ok:
         raise BlockedPeriodError(why)
-    start_ms = int(BLOCK_END.timestamp() * 1000)  # nunca antes do fim do bloqueio, na origem
+    blocked_rule = block_active(pd.Timestamp("2026-06-01T00:00Z"), lifted)  # True = regra original do bloqueio em vigor
+    if blocked_rule:
+        start_ms = int(BLOCK_END.timestamp() * 1000)  # nunca antes do fim do bloqueio, na origem
+    else:
+        t = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="UTC")
+        start_ms = int((t - (WARMUP + MAX_CANDLES) * Q).timestamp() * 1000)
     df = client.fetch_closed_klines(symbol, "15m", start_ms)
     if df.empty:
-        raise ValueError("Ainda não há candles fechados depois de 01/01/2027.")
-    if (df["open_time"] < BLOCK_END).any():
+        raise ValueError("Ainda não há candles fechados disponíveis.")
+    if blocked_rule and (df["open_time"] < BLOCK_END).any():
         raise BlockedPeriodError("a fonte devolveu candles do período bloqueado")
     df = df.set_index("open_time").sort_index()
     grid = pd.date_range(df.index[0], df.index[-1], freq=Q)

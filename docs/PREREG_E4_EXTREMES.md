@@ -400,6 +400,19 @@ definida" como regra de apresentação; (11) revisão visual com dados sintétic
   modelo direcional (2026-12-07 16:45Z). Isso se soma à exposição do D1. A avaliação do E4 no período reservado continua como
   "confirmação com ressalva". **[decisão pendente]** período de confirmação limpo a partir de 2027-01-01.
 
+### D3 — Bloqueio retirado do app (2026-12-08, decisão do usuário)
+
+- **O que mudou:** o usuário decidiu não manter o bloqueio de 2025-12-01 a 2026-12-31 no aplicativo: "Tira a restrição de dados.
+  Não mantenha o bloqueio". Com `BLOCK_LIFTED = True` (`btcquant/blocked.py`, `frontend/src/lib/blocked.ts`), voltam a funcionar
+  sem restrição: gráfico e previsões ao vivo, relatórios E1/E2, ledger e comandos da CLI, o modo prospectivo do paper trading
+  (ainda com ativação explícita) e a **simulação manual de entrada** (`docs/PAPER_TRADING.md`). A regra original continua no código,
+  coberta por testes com `lifted=False`.
+- **O que NÃO muda (protocolo do E4):** o E4 continua lendo **só** a partição autorizada (`data/dev`, fechamento < 2025-12-01), porque
+  é assim que o carregador está construído e foi pré-registrado. Nenhum treino, calibração ou seleção do E4 usa dados do período.
+- **Consequência:** o período 2025-12-01 → 2026-12-31 fica plenamente "visto" pelo usuário no dia a dia. Uma avaliação do E4 nele não é
+  confirmação independente e será reportada assim. A recomendação de um período de confirmação limpo (decidido antes de olhar) continua
+  **[decisão pendente]**.
+
 ## Histórico
 
 - **v1 (2026-12-07, não commitada):** primeira versão do plano. Problemas apontados pelo usuário e corrigidos na v2: permitia exibir

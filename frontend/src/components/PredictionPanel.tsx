@@ -4,6 +4,7 @@ import { brt, bps, pct, usd } from "../lib/format";
 import { Card, EstimateStatus, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
 import { BLOCK_MESSAGE, blockActive, liveAllowed } from "../lib/blocked";
+import { MANUAL_EVENT, manual, type ManualEntry } from "../lib/manual";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -18,6 +19,8 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [entry, setEntry] = useState<ManualEntry | null>(null);
+  const [entering, setEntering] = useState(false);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
     if (!modelId || blocked) return;
     setBusy(true);
     setPred(null);
+    setEntry(null);
     onPrediction?.(null);
     const controller = new AbortController();
     request.current?.abort();
@@ -112,7 +116,7 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
           <p><strong className="text-ink-300">Dados:</strong> o modelo disponível foi treinado até 07/12/2026, ou seja, com dados do período
             reservado (01/12/2025 a 31/12/2026). A previsão ao vivo consulta candles atuais.</p>
           <p><strong className="text-ink-300">Registro de protocolo:</strong> {blocked ? BLOCK_MESSAGE
-            : "a exibição ao vivo foi liberada por decisão do usuário (desvio D1, 07/12/2026), registrada em docs/PREREG_E4_EXTREMES.md."}</p>
+            : "o bloqueio do período reservado foi retirado do app por decisão do usuário (desvios D1 e D3), registrado em docs/PREREG_E4_EXTREMES.md."}</p>
         </EstimateStatus>
       </div>
       {err && <Notice tone="error">{err}</Notice>}
@@ -132,6 +136,29 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
             </span>
           </div>
           <p className="text-sm text-ink-300">{pred.reason}.</p>
+          <div className="flex flex-wrap items-center gap-3 rounded border border-ink-700 bg-ink-850 p-3">
+            <button
+              disabled={expired || entering || entry != null || !pred.prediction_id}
+              onClick={async () => {
+                setEntering(true);
+                try {
+                  const e = await manual.enter(pred.prediction_id);
+                  setEntry(e);
+                  window.dispatchEvent(new Event(MANUAL_EVENT));
+                } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setEntering(false); }
+              }}
+              className="rounded bg-hypothetical/20 px-3 py-1.5 text-sm font-medium text-hypothetical hover:bg-hypothetical/30 disabled:opacity-40"
+            >
+              {entering ? "Registrando…" : entry ? "Simulação registrada" : pred.p_up >= 0.5 ? "Simular entrada" : "Acompanhar previsão"}
+            </button>
+            <span className="text-xs text-ink-400">
+              {entry
+                ? `Entrada às ${brt(entry.entry_time)} a ${usd(entry.entry_price)}; encerra no fechamento às ${brt(entry.exit_time)}.`
+                : pred.p_up >= 0.5
+                  ? "Compra fictícia ao primeiro preço depois do clique, encerrada no fechamento deste candle. Teste seu, não recomendação do modelo."
+                  : "Previsão de baixa: registra só o acerto da direção, sem resultado financeiro (spot não tem venda a descoberto)."}
+            </span>
+          </div>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Stat label="Prob. alta" value={pct(pred.p_up, 1)} tone={pred.p_up >= 0.5 ? "up" : "down"} />
             <Stat label="Queda ou estabilidade" value={pct(pred.p_down, 1)} hint="complemento de P(retorno > 0)" />
