@@ -380,6 +380,17 @@ definida" como regra de apresentação; (11) revisão visual com dados sintétic
 - O modelo usado no "Prever agora" (`logistic_15m_h1_20261207T034202Z`) foi treinado até 2026-12-07 e não tem vantagem líquida demonstrada
   (E1/E3). A interface mantém esse aviso.
 
+### D2 — Estimativa empírica B1b exibida antes do E4 (2026-12-07, decisão do usuário)
+
+- **O que mudou:** a pedido do usuário ("libera isso aqui"), o painel de extremos em "Modelo disponível" passou a exibir ao vivo o baseline
+  **B1b**: quantis 10/50/90% de `u`, `d` e `r` nos 672 candles de 15m **fechados** anteriores ao candle atual, multiplicados pela abertura
+  observada (`frontend/src/lib/extremesBaseline.ts`). Isso contraria a seção 8, que só permitia exibir uma configuração depois de passar na
+  calibração (7.1). Nenhum parâmetro é ajustado. Os dados de entrada vêm da Binance ao vivo, sob o desvio D1.
+- **Rotulagem obrigatória na interface:** "estimativa empírica não validada", "não é o modelo do E4" e "cobertura ainda não testada".
+- **Efeito no experimento:** nenhum. Não é avaliação nem seleção. Nada é registrado, e o E4 continua lendo só a partição autorizada.
+  O contador K não muda, porque B1b já está no manifesto. Quando o E4 rodar, a seção 8 decide o que substitui esta estimativa,
+  inclusive se B1b fica reprovada na calibração.
+
 ## Histórico
 
 - **v1 (2026-12-07, não commitada):** primeira versão do plano. Problemas apontados pelo usuário e corrigidos na v2: permitia exibir
