@@ -30,3 +30,10 @@ Validar com `node --test tests/simulationProfiles.test.mjs` (Node 24) e `npm run
 Uma futura avaliação exige pré-registro, orçamento e contabilização de múltiplas tentativas.
 Esta alteração não executa experimentos nem muda o contador de pesquisa.
 Não acessar dados de 01/12/2025 a 31/12/2026 para testes ou validação visual.
+
+## Atualização (2026-12-08)
+
+O modo "Exemplo fictício" foi removido da interface. O painel mostra apenas o perfil e **"Avaliação pendente"**. Nenhum limiar
+fictício é aplicado a previsões reais nem ao paper trading (`docs/PAPER_TRADING.md`). `evaluateDemoProfile` continua só nos
+testes automatizados.
+

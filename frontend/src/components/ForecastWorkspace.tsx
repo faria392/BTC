@@ -14,73 +14,32 @@ const money = (n: number) => n.toLocaleString("pt-BR", { style: "currency", curr
 export function ForecastWorkspace({ capital, onPrediction }: {
   capital: number; onPrediction?: (p: LivePrediction | null) => void;
 }) {
-  const [demo, setDemo] = useState(true);
   const receive = useCallback((p: LivePrediction | null) => {
     onPrediction?.(p);
   }, [onPrediction]);
-  function changeMode(value: boolean) {
-    setDemo(value);
-    receive(null);
-  }
   return (
     <section className="space-y-4" aria-label="Previsão e simulação">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><p className="text-xs uppercase tracking-widest text-forecast">Laboratório de cenários</p>
-          <h2 className="mt-1 text-xl font-semibold">Entenda a previsão antes de simular</h2></div>
-        <div className="flex rounded-lg border border-ink-600 p-1" aria-label="Fonte dos valores">
-          <button aria-pressed={demo} onClick={() => changeMode(true)} className={`rounded px-3 py-2 text-sm ${demo ? "bg-hypothetical/15 text-hypothetical" : "text-ink-300"}`}>Exemplo fictício</button>
-          <button aria-pressed={!demo} onClick={() => changeMode(false)} className={`rounded px-3 py-2 text-sm ${!demo ? "bg-forecast/15 text-forecast" : "text-ink-300"}`}>Modelo disponível</button>
-        </div>
-      </div>
+      <div><p className="text-xs uppercase tracking-widest text-forecast">Laboratório de cenários</p>
+        <h2 className="mt-1 text-xl font-semibold">Entenda a previsão antes de simular</h2></div>
       <div className="grid items-start gap-4 2xl:grid-cols-2">
-        {demo ? <ExampleForecast /> : <div className="space-y-3">
-          <PredictionPanel capital={capital} onPrediction={receive} />
-          <Notice tone="warn">Evidência suficiente para uma entrada? Ainda não demonstrada. Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida. Risco e intervalos de previsão ainda não estão quantificados.</Notice>
-        </div>}
-        <OperationCalculator demo={demo} />
+        <PredictionPanel capital={capital} onPrediction={receive} />
+        <OperationCalculator />
       </div>
-      <ExtremesPanel demo={demo} />
-      <Card title="Análise de múltiplos timeframes" kind={demo ? "hypothetical" : "forecast"}>
-        <p className="mb-4 text-sm text-ink-300">{demo ? "Exemplo fictício de leitura simultânea. Nenhum destes percentuais foi calculado por um modelo." : "Disponibilidade por intervalo. Cada previsão precisa de um modelo próprio e de candles já fechados."}</p>
-        <MultiTimeframe key={demo ? "demo" : "models"} demo={demo} />
-        <p className="mt-3 text-xs text-ink-400">Neutra indica probabilidade entre 45% e 55%, não uma previsão de estabilidade do preço. Os horizontes são diferentes; não se faz média destes percentuais.</p>
-        <div className="mt-4 rounded-lg border border-forecast/25 bg-forecast/5 p-4 text-sm text-ink-300">
-          <strong className="text-forecast">Contexto para o modelo de 15 minutos</strong>
-          <p className="mt-1">5 min · 30 min · 1 hora · 4 horas. A integração desses intervalos é uma hipótese de pesquisa: usar somente candles fechados e disponíveis no instante da decisão. Dados de 5 minutos precisam de histórico próprio; não podem ser reconstruídos a partir de candles de 15 minutos.</p>
-          <p className="mt-2 text-xs text-ink-400">O pipeline atual já contempla contexto de 1h e 4h. Esta tela não treina modelos nem implementa a combinação adicional de timeframes.</p>
-        </div>
+      <ExtremesPanel />
+      <Card title="Análise de múltiplos timeframes" kind="forecast">
+        <MultiTimeframe />
+        <details className="mt-3 text-xs text-ink-400">
+          <summary className="cursor-pointer text-ink-300">Como ler esta tabela</summary>
+          <p className="mt-2">Cada intervalo precisa de um modelo próprio, treinado com candles já fechados. "Neutra" indica probabilidade entre 45% e 55%,
+            não uma previsão de estabilidade do preço. Os horizontes são diferentes; não se faz média destes percentuais. A integração de
+            contexto de outros intervalos (5m, 30m, 1h, 4h) é uma hipótese de pesquisa ainda não testada.</p>
+        </details>
       </Card>
     </section>
   );
 }
 
-function ExampleForecast() {
-  return <Card title="BTC/USDT · Previsão de 15 minutos" kind="hypothetical">
-    <div className="space-y-5">
-      <div><p className="text-xs text-hypothetical">EXEMPLO FICTÍCIO · COMPRA SIMULADA</p>
-        <p className="num mt-2 text-3xl font-semibold">94.250,00 <span className="text-base text-ink-400">USDT</span></p>
-        <p className="mt-1 text-xs text-ink-400">Preço ilustrativo de referência. USDT não é uma cotação cambial em reais.</p></div>
-      <div className="grid grid-cols-2 gap-4">
-        <Stat label="Probabilidade estimada de alta" value="72%" tone="up" />
-        <Stat label="Queda ou estabilidade" value="28%" />
-      </div>
-      <div className="flex h-2 overflow-hidden rounded-full bg-down/50" role="img" aria-label="Alta 72%, queda ou estabilidade 28%">
-        <div className="h-full w-[72%] bg-up" /></div>
-      <div className="grid grid-cols-2 gap-4">
-        <Stat label="Movimento estimado" value="+0,45%" tone="up" />
-        <Stat label="Retorno líquido estimado" value="+0,25%" tone="up" hint="cenário favorável menos custos" />
-        <Stat label="Take profit experimental" value={`${usd(94250 * 1.0045)} USDT`} hint="+0,45% bruto" />
-        <Stat label="Stop loss experimental" value={`${usd(94250 * 0.9975)} USDT`} hint="−0,25% bruto; execução não garantida" />
-        <Stat label="Custo operacional hipotético" value="0,20%" hint="total de entrada e saída" />
-        <Stat label="Risco/retorno bruto" value="1:1,8" hint="líquido de custos: 1:0,56" />
-      </div>
-      <Notice tone="warn"><strong>Evidência insuficiente para simular uma entrada baseada no modelo.</strong> Este exemplo serve apenas para explorar cenários. Não há intervalo de previsão nem probabilidade estimada de atingir o alvo antes do stop.</Notice>
-      <p className="text-xs leading-relaxed text-ink-400">Todos os números são ilustrativos. O retorno de +0,25% é condicional ao movimento favorável, não uma expectativa estatística calculada com os 72%. Alvo, stop e eventuais linhas futuras representam cenários hipotéticos, não movimentos conhecidos antecipadamente.</p>
-    </div>
-  </Card>;
-}
-
-function OperationCalculator({ demo }: { demo: boolean }) {
+function OperationCalculator() {
   const [amount, setAmount] = useState("1000");
   const [favorable, setFavorable] = useState("0.45");
   const [adverse, setAdverse] = useState("0.25");
@@ -94,7 +53,7 @@ function OperationCalculator({ demo }: { demo: boolean }) {
     { label: "Movimento desfavorável (%)", value: adverse, set: setAdverse, step: "0.05", min: "0.01", max: "100" },
   ];
   return <Card title="Simulador de operação" kind="hypothetical">
-    <SimulationProfilePanel demo={demo} costPct={parse(cost)} />
+    <SimulationProfilePanel />
     <p className="mb-5 text-sm text-ink-300">Compra fictícia, sem alavancagem e sem dinheiro real. Altere os valores para comparar os dois cenários.</p>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {inputs.map((field) => <label key={field.label} className="text-xs text-ink-300">{field.label}

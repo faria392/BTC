@@ -390,6 +390,15 @@ definida" como regra de apresentação; (11) revisão visual com dados sintétic
 - **Efeito no experimento:** nenhum. Não é avaliação nem seleção. Nada é registrado, e o E4 continua lendo só a partição autorizada.
   O contador K não muda, porque B1b já está no manifesto. Quando o E4 rodar, a seção 8 decide o que substitui esta estimativa,
   inclusive se B1b fica reprovada na calibração.
+- **Bloqueado em 2026-12-08 (decisão do usuário).** Verificação feita pelo código e pelos metadados, sem consultar preços de novo:
+  `ExtremesPanel` chamava `fetchKlines("15m", {limit: 700})`, ou seja, os ~7 dias anteriores ao candle atual, **todos dentro do
+  período reservado**. A verificação manual de 2026-12-07, registrada na conversa, exibiu os quantis do candle 2026-12-08T00:30Z.
+  **Confirmado.** O caminho ao vivo foi removido da interface, que agora mostra "Previsão indisponível: fonte de dados bloqueada pelo
+  protocolo de pesquisa". A função pura (`lib/extremesBaseline.ts`) e os testes continuam. O motor de paper trading usa uma versão em
+  Python da mesma estimativa, só com dados sintéticos ou com a partição autorizada. Este registro do D2 fica preservado.
+- **Exposição já ocorrida (não reversível):** quantis de máxima, mínima e fechamento de 2026-12-01 → 2026-12-08, e uma previsão do
+  modelo direcional (2026-12-07 16:45Z). Isso se soma à exposição do D1. A avaliação do E4 no período reservado continua como
+  "confirmação com ressalva". **[decisão pendente]** período de confirmação limpo a partir de 2027-01-01.
 
 ## Histórico
 

@@ -16,8 +16,7 @@ export const liveAllowed = (now: number = Date.now(), released: boolean = LIVE_D
   released || !blockActive(now);
 
 export const LIVE_DEVIATION_NOTE =
-  "Exibição ao vivo liberada por decisão sua (desvio D1, 07/12/2026), dentro do período reservado de 01/12/2025 a 31/12/2026. " +
-  "Ver esses dados reduz o valor desse período como teste nunca visto. O modelo direcional não tem vantagem líquida demonstrada.";
+  "Ao vivo por exceção (desvio D1): estes dados estão no período reservado. Detalhes no painel de previsão.";
 
 export const BLOCK_MESSAGE =
   "Período bloqueado de 01/12/2025 a 31/12/2026: dados ao vivo e previsões ao vivo ficam desativados até 01/01/2027. " +

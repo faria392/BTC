@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type LivePrediction, type ModelMeta } from "../lib/api";
 import { brt, bps, pct, usd } from "../lib/format";
-import { Card, KindTag, Notice, Stat } from "./ui";
+import { Card, EstimateStatus, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
-import { BLOCK_MESSAGE, LIVE_DEVIATION_NOTE, blockActive, liveAllowed } from "../lib/blocked";
+import { BLOCK_MESSAGE, blockActive, liveAllowed } from "../lib/blocked";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -95,12 +95,30 @@ export function PredictionPanel({ capital, onPrediction }: { capital: number; on
         </div>
       }
     >
-      {blocked && <Notice tone="warn">{BLOCK_MESSAGE}</Notice>}
-      {!blocked && blockActive() && <Notice tone="warn">{LIVE_DEVIATION_NOTE}</Notice>}
+      <div className="mb-3">
+        <EstimateStatus
+          method="Modelo treinado (regressão logística, 15m)"
+          validation={{ label: "Pendente: sem vantagem líquida demonstrada", ok: false }}
+          availability={blocked
+            ? { label: "Bloqueada até 01/01/2027", tone: "blocked" }
+            : blockActive()
+              ? { label: "Disponível por exceção (desvio D1)", tone: "warn" }
+              : { label: "Disponível", tone: "ok" }}
+        >
+          <p><strong className="text-ink-300">O que estima:</strong> probabilidade de o próximo candle de 15m fechar acima da abertura e o
+            movimento médio previsto. Não estima máxima, mínima nem intervalo de previsão.</p>
+          <p><strong className="text-ink-300">Evidência:</strong> AUC ≈ 0,55 nos experimentos E1 e E3; a vantagem por operação (~1–4 bps) fica
+            abaixo dos custos (10–23 bps). Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida.</p>
+          <p><strong className="text-ink-300">Dados:</strong> o modelo disponível foi treinado até 07/12/2026, ou seja, com dados do período
+            reservado (01/12/2025 a 31/12/2026). A previsão ao vivo consulta candles atuais.</p>
+          <p><strong className="text-ink-300">Registro de protocolo:</strong> {blocked ? BLOCK_MESSAGE
+            : "a exibição ao vivo foi liberada por decisão do usuário (desvio D1, 07/12/2026), registrada em docs/PREREG_E4_EXTREMES.md."}</p>
+        </EstimateStatus>
+      </div>
       {err && <Notice tone="error">{err}</Notice>}
       {models && !models.length && (
         <Notice tone="warn">
-          Nenhum modelo disponível. Use o exemplo fictício para explorar o painel enquanto a pesquisa e a validação dos modelos são concluídas.
+          Previsão indisponível: nenhum modelo treinado está disponível.
         </Notice>
       )}
       {!pred && !err && !blocked && models?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}

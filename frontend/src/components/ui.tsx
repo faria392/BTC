@@ -128,3 +128,28 @@ export function Table({ head, rows }: { head: ReactNode[]; rows: ReactNode[][] }
   );
 }
 
+
+/** Estado curto de uma previsão (método, validação, disponibilidade) e, recolhida, a explicação completa. */
+export function EstimateStatus({ method, validation, availability, children }: {
+  method: string;
+  validation: { label: string; ok: boolean };
+  availability: { label: string; tone: "ok" | "warn" | "blocked" };
+  children?: ReactNode;
+}) {
+  const av = availability.tone === "ok" ? "text-up" : availability.tone === "blocked" ? "text-down" : "text-hypothetical";
+  return (
+    <div className="space-y-2">
+      <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-3">
+        <div className="rounded border border-ink-700 bg-ink-850 px-3 py-2"><dt className="text-[11px] uppercase tracking-wider text-ink-400">Método</dt><dd className="mt-0.5 text-ink-100">{method}</dd></div>
+        <div className="rounded border border-ink-700 bg-ink-850 px-3 py-2"><dt className="text-[11px] uppercase tracking-wider text-ink-400">Validação</dt><dd className={`mt-0.5 ${validation.ok ? "text-up" : "text-hypothetical"}`}>{validation.label}</dd></div>
+        <div className="rounded border border-ink-700 bg-ink-850 px-3 py-2"><dt className="text-[11px] uppercase tracking-wider text-ink-400">Disponibilidade</dt><dd className={`mt-0.5 ${av}`}>{availability.label}</dd></div>
+      </dl>
+      {children && (
+        <details className="rounded border border-ink-700 px-3 py-2 text-xs leading-relaxed text-ink-400">
+          <summary className="cursor-pointer text-ink-300">Detalhes da estimativa</summary>
+          <div className="mt-2 space-y-2">{children}</div>
+        </details>
+      )}
+    </div>
+  );
+}
