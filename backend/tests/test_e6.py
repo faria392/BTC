@@ -152,3 +152,40 @@ def test_manifest_hash_and_configs():
     m = manifest()
     assert set(m["configs"]) == set(dirm.CONFIGS) | set(ext.CONFIGS)
     assert m["k_cumulative"] == 155
+
+
+def test_live_extremes_prediction_is_for_next_candle_and_coherent():
+    from btcquant.research.e6_live import live_tf, predict_extremes_live
+
+    c = synth5(12000).drop(columns=[], errors="ignore")
+    d = live_tf(c.assign(valid=True).drop(columns=["valid"]), "5m")
+    e = ext.ext_features(d)
+    feats = d.base_cols + [k for k in e.columns if k != "sigma_hat"]
+
+    class Const:
+        def __init__(self, v):
+            self.v = v
+
+        def predict(self, X):
+            return np.full(len(X), self.v)
+
+    base = {"u": [0.0002, 0.0004, 0.0008, 0.0012, 0.002, 0.003, 0.004], "d": [-0.004, -0.003, -0.002, -0.0012, -0.0008, -0.0004, -0.0002],
+            "rc": [-0.003, -0.002, -0.001, 0.0, 0.001, 0.002, 0.003]}
+    bundle = {"id": "x", "interval": "5m", "features": feats, "deltas": {t: [0.0] * 7 for t in ext.TARGETS},
+              "models": {t: [Const(v) for v in base[t]] for t in ext.TARGETS}}
+    out = predict_extremes_live(bundle, c, current_open=50_000.0)
+    last = c["open_time"].iloc[-1]
+    assert out["decision_time"] == (last + S5).isoformat() and out["exit_time"] == (last + 2 * S5).isoformat()
+    q = out["quantiles"]
+    assert list(q["u"].values()) == sorted(q["u"].values()) and min(q["u"].values()) >= 0 and max(q["d"].values()) <= 0
+    probs = [out["touch"][f"+{b}"]["prob"] for b in ext.LEVELS_BPS]
+    assert all(0 <= p <= 1 for p in probs) and probs == sorted(probs, reverse=True)
+    assert out["touch"]["+10"]["price"] == pytest.approx(50_000 * 1.001)
+
+
+def test_list_artifacts_ignores_extremes_metadata(tmp_path):
+    from btcquant.models.artifact import list_artifacts
+    (tmp_path / "extremes_m2_5m_x.extremes.json").write_text('{"id": "x"}', encoding="utf-8")
+    (tmp_path / "other.json").write_text('{"foo": 1}', encoding="utf-8")
+    (tmp_path / "lgbm_5m.json").write_text('{"model_id": "lgbm_5m", "spec": {"interval": "5m", "horizon": 1}}', encoding="utf-8")
+    assert [m["model_id"] for m in list_artifacts(tmp_path)] == ["lgbm_5m"]

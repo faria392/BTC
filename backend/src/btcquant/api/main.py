@@ -197,6 +197,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # guarda a previsão servida (somente inserção) para a simulação manual de entrada
         return {**pred, "prediction_id": manual.record_prediction(pred), "recorded_in_ledger": False}
 
+    @app.get("/api/predict/extremes")
+    def predict_extremes(interval: str = Query("5m", pattern="^5m$")) -> dict:
+        """Extremos do candle em andamento (modelo EXPERIMENTAL do E6). Features só com candles fechados."""
+        import joblib
+
+        from ..research.e6_live import latest_extremes, predict_extremes_live
+
+        if not live_allowed():
+            raise HTTPException(423, MESSAGE)
+        path = latest_extremes(s.models_dir, interval)
+        if path is None:
+            raise HTTPException(404, f"Nenhum modelo de extremos de {interval} treinado.")
+        bundle = joblib.load(path)
+        step = interval_ms(interval)
+        with BinanceClient(s.binance_rest_url) as client:
+            now = client.server_time_ms()
+            start = now - 40 * 24 * 3600 * 1000  # ~40 dias: janela sazonal de 28 dias + 7 dias + aquecimento
+            df = client.fetch_closed_klines(s.symbol, interval, start - start % step)
+            cur_open_ms, cur_open = client.current_open(s.symbol, interval)
+        try:
+            out = predict_extremes_live(bundle, df, cur_open)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if out["decision_time"] != pd.Timestamp(cur_open_ms, unit="ms", tz="UTC").isoformat():
+            raise HTTPException(409, "O último candle fechado não precede o candle em andamento; tente de novo em alguns segundos.")
+        return out
+
     @app.get("/api/paper/predictions")
     def paper_predictions(limit: int = Query(200, ge=1, le=5000), model_id: str | None = None) -> list[dict]:
         _blocked()  # o ledger é gravado com candles atuais (período bloqueado)

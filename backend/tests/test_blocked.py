@@ -80,7 +80,7 @@ def client(tmp_path, monkeypatch):
     }), encoding="utf-8")
     (tmp_path / "models").mkdir()
     (tmp_path / "models" / "m1.json").write_text(json.dumps(
-        {"model_id": "m1", "train_start": "2021-12-11T00:00Z", "train_end": "2026-12-07T00:00Z"}), encoding="utf-8")
+        {"model_id": "m1", "spec": {"interval": "15m", "horizon": 1}, "train_start": "2021-12-11T00:00Z", "train_end": "2026-12-07T00:00Z"}), encoding="utf-8")
     (tmp_path / "models" / "m1.joblib").write_bytes(b"")
 
     class NoNetwork:

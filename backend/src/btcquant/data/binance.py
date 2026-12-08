@@ -102,6 +102,16 @@ class BinanceClient:
             return None
         return int(rows[0]["T"]), float(rows[0]["p"])
 
+    def current_open(self, symbol: str, interval: str) -> tuple[int, float]:
+        """Abertura do candle em andamento: (open_time em ms, preço de abertura observado)."""
+        now = self.server_time_ms()
+        step = interval_ms(interval)
+        start = now - now % step
+        rows = self._get("/api/v3/klines", {"symbol": symbol, "interval": interval, "startTime": start, "limit": 1}).json()
+        if not rows or int(rows[0][0]) != start:
+            raise BinanceError("candle em andamento ainda sem negócio")
+        return int(rows[0][0]), float(rows[0][1])
+
     def closed_kline(self, symbol: str, interval: str, open_ms: int) -> dict | None:
         """O candle que abre em ``open_ms``, só se já estiver fechado (close_time < horário do servidor)."""
         now = self.server_time_ms()

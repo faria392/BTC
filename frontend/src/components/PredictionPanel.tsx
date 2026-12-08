@@ -4,7 +4,7 @@ import { brt, bps, pct, usd } from "../lib/format";
 import { Card, EstimateStatus, KindTag, Notice, Stat } from "./ui";
 import { horizonLabel } from "../lib/scenarios";
 import { BLOCK_MESSAGE, blockActive, liveAllowed } from "../lib/blocked";
-import { MANUAL_EVENT, TF_MINUTES, manual, type ManualEntry, type Timeframe } from "../lib/manual";
+import { MANUAL_EVENT, PROFILES, TF_MINUTES, manual, type ManualEntry, type Profile, type Timeframe } from "../lib/manual";
 
 const DECISION = {
   long: { label: "COMPRA SIMULADA", cls: "bg-up/15 text-up border-up/40" },
@@ -23,10 +23,12 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
   const [expired, setExpired] = useState(false);
   const [entry, setEntry] = useState<ManualEntry | null>(null);
   const [entering, setEntering] = useState(false);
+  const [profile, setProfile] = useState<Profile>("nenhum");
   const request = useRef<AbortController | null>(null);
   const [now, setNow] = useState(Date.now());
   // Só modelos treinados no timeframe escolhido: o de 15m nunca substitui o de 5m (horizontes e features diferentes).
   const tfModels = models?.filter((m) => m.spec.interval === timeframe) ?? null;
+  const current = tfModels?.find((m) => m.model_id === modelId);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,7 +50,7 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
   }, [timeframe, models]);
 
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 15_000);
+    const t = window.setInterval(() => setNow(Date.now()), 1_000); // contagem regressiva por segundo
     return () => window.clearInterval(t);
   }, []);
 
@@ -72,8 +74,16 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
     request.current?.abort();
     request.current = controller;
     try {
-      const p = await api<LivePrediction>(`/predict/latest?model_id=${encodeURIComponent(modelId)}`, { method: "POST", headers: { "X-BQL-Client": "1" }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+      const fetchPred = () => api<LivePrediction>(`/predict/latest?model_id=${encodeURIComponent(modelId)}`, { method: "POST", headers: { "X-BQL-Client": "1" }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
+      let p = await fetchPred();
+      // Logo após a virada do candle a Binance pode ainda não ter publicado o candle recém-fechado: a resposta
+      // seria a previsão do candle que acabou de terminar. Nesse caso, tenta de novo algumas vezes (mesmo pedido).
+      for (let i = 0; i < 4 && !controller.signal.aborted && Date.parse(p.exit_time) <= Date.now(); i++) {
+        await new Promise((r) => window.setTimeout(r, 2000));
+        p = await fetchPred();
+      }
       if (controller.signal.aborted) return;
+      if (Date.parse(p.exit_time) <= Date.now()) throw new Error("O candle novo ainda não foi publicado pela Binance. Tente “Prever agora” em alguns segundos.");
       if (p.model_id !== modelId || !DECISION[p.decision] || !Number.isFinite(p.p_up) || p.p_up < 0 || p.p_up > 1 || !Number.isFinite(Date.parse(p.exit_time))) throw new Error("Previsão inválida ou incompatível com o modelo selecionado.");
       setPred(p);
       onPrediction?.(p);
@@ -86,6 +96,9 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
   }
 
   const d = pred ? DECISION[pred.decision] : null;
+  const remainingS = pred ? Math.max(0, Math.floor((Date.parse(pred.exit_time) - now) / 1000)) : 0;
+  const mmss = `${Math.floor(remainingS / 60)}:${String(remainingS % 60).padStart(2, "0")}`;
+  const urgent = remainingS <= 60;
   return (
     <Card
       title={`Previsão do modelo · base ${timeframe}`}
@@ -102,7 +115,7 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
             {!tfModels?.length && <option value="">sem modelo de {timeframe}</option>}
             {tfModels?.map((m) => (
               <option key={m.model_id} value={m.model_id}>
-                {m.model_name} · {m.spec.interval} h{m.spec.horizon}{m.blocked ? " · treinado com período bloqueado" : ""}
+                {m.experimental ? "experimental · " : ""}{m.model_name} · {m.spec.interval} h{m.spec.horizon}{m.blocked ? " · treinado com período bloqueado" : ""}
               </option>
             ))}
           </select>
@@ -119,8 +132,8 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
     >
       <div className="mb-3">
         <EstimateStatus
-          method={tfModels?.length ? `Modelo treinado (${tfModels[tfModels.length - 1].model_name}, ${timeframe})` : `Nenhum modelo de ${timeframe}`}
-          validation={{ label: timeframe === "15m" ? "Pendente: sem vantagem líquida demonstrada" : "Pendente: plano E6 ainda não executado", ok: false }}
+          method={tfModels?.length ? `${current?.experimental ? "Modelo experimental" : "Modelo treinado"} (${current?.model_name ?? tfModels[tfModels.length - 1].model_name}, ${timeframe})` : `Nenhum modelo de ${timeframe}`}
+          validation={{ label: current?.experimental ? "Pendente: experimental (E6)" : "Pendente: sem vantagem líquida demonstrada", ok: false }}
           availability={!tfModels?.length
             ? { label: "Indisponível", tone: "warn" }
             : blocked
@@ -135,9 +148,11 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
             <p><strong className="text-ink-300">Evidência:</strong> AUC ≈ 0,55 nos experimentos E1 e E3; a vantagem por operação (~1–4 bps) fica
               abaixo dos custos (10–23 bps). Uma probabilidade alta ou um relatório associado não comprovam vantagem líquida.</p>
             <p><strong className="text-ink-300">Dados:</strong> o modelo de 15m disponível foi treinado até 07/12/2026. A previsão ao vivo consulta candles atuais.</p>
-          </> : <p><strong className="text-ink-300">Evidência:</strong> nenhuma ainda. O plano E6 (base 5m) está pré-registrado em
-            docs/PREREG_E6_5M.md e não foi executado. Um modelo de 5m só aparece aqui depois de treinado com candles nativos de 5m.
-            O modelo de 15m não é usado no lugar dele.</p>}
+          </> : <p><strong className="text-ink-300">Evidência (E6, walk-forward 07/2023–11/2026):</strong>{" "}
+            {current?.e6?.auc != null
+              ? `AUC ${current.e6.auc.toFixed(3)}, ECE ${(current.e6.ece ?? 0).toFixed(3)}; política com 23 bps: ${current.e6.economic?.c23?.trades ?? 0} operações.`
+              : "ver docs/PREREG_E6_5M.md."}{" "}
+            Modelo treinado com candles nativos de 5m até o corte do snapshot (08/12/2026); o modelo de 15m nunca é usado no lugar dele.</p>}
           <p><strong className="text-ink-300">Registro de protocolo:</strong> {blocked ? BLOCK_MESSAGE
             : "o bloqueio do período reservado foi retirado do app por decisão do usuário (desvios D1 e D3), registrado em docs/PREREG_E4_EXTREMES.md."}</p>
         </EstimateStatus>
@@ -148,10 +163,38 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
           Previsão indisponível: nenhum modelo de {timeframe} foi treinado.
         </Notice>
       )}
-      {!pred && !err && !blocked && tfModels?.length ? <p className="text-sm text-ink-400">Clique em “Prever agora” para estimar o próximo período.</p> : null}
+      {!pred && !blocked && tfModels?.length ? (
+        <div className="flex flex-wrap items-center gap-3 rounded border border-ink-700 bg-ink-850 p-3">
+          <button disabled className="rounded bg-hypothetical/20 px-3 py-1.5 text-sm font-medium text-hypothetical opacity-40">Simular entrada</button>
+          <span className="text-xs text-ink-400">Primeiro clique em <strong className="text-ink-300">Prever agora</strong> (no topo deste card).
+            A simulação fica vinculada à previsão exibida.</span>
+        </div>
+      ) : null}
       {pred && d && (
         <div className="space-y-4">
-          {expired && <Notice tone="warn">Previsão expirada. Os valores abaixo são da consulta anterior; atualize antes de explorar um novo cenário.</Notice>}
+          {expired ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hypothetical/40 bg-hypothetical/10 p-3 text-sm text-amber-100" role="status">
+              <span>
+                Previsão expirada às {brt(pred.exit_time).slice(-5)}{entry ? " (sua simulação deste candle está salva no histórico)" : " sem simulação registrada"}.
+                Os valores abaixo são do candle anterior. Quando quiser, gere a previsão do candle atual.
+              </span>
+              <button onClick={run} disabled={busy || blocked || !modelId}
+                className="rounded bg-forecast/20 px-3 py-1.5 text-sm font-medium text-forecast hover:bg-forecast/30 disabled:opacity-40">
+                {busy ? "calculando…" : "Prever o candle atual"}
+              </button>
+            </div>
+          ) : (
+            <div className={`flex flex-wrap items-center gap-2 rounded border p-2 text-sm ${urgent ? "border-hypothetical/40 bg-hypothetical/10 text-amber-100" : "border-ink-700 text-ink-300"}`} role="timer" aria-live={urgent ? "polite" : "off"}>
+              <strong className="tabular-nums">{mmss}</strong>
+              <span>
+                {entry
+                  ? `para a simulação encerrar (fechamento às ${brt(pred.exit_time).slice(-5)}).`
+                  : urgent
+                    ? "— menos de 1 minuto: simule agora ou esta previsão vence sem entrada."
+                    : `para esta previsão expirar (${brt(pred.exit_time).slice(-5)}). Uma simulação por candle.`}
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`rounded border px-3 py-1 text-sm font-bold tracking-wide ${d.cls}`}>{d.label}</span>
             <span className="text-xs text-ink-400">
@@ -178,7 +221,7 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
               onClick={async () => {
                 setEntering(true);
                 try {
-                  const e = await manual.enter(pred.prediction_id);
+                  const e = await manual.enter(pred.prediction_id, profile);
                   setEntry(e);
                   window.dispatchEvent(new Event(MANUAL_EVENT));
                 } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setEntering(false); }
@@ -187,6 +230,12 @@ export function PredictionPanel({ capital, timeframe, onPrediction }: {
             >
               {entering ? "Registrando…" : entry ? "Simulação registrada" : pred.p_up >= 0.5 ? "Simular entrada" : "Acompanhar previsão"}
             </button>
+            <label className="text-xs text-ink-400">perfil (experimental){" "}
+              <select aria-label="Perfil de simulação" value={profile} disabled={entry != null} onChange={(e) => setProfile(e.target.value as Profile)}
+                className="ml-1 rounded border border-ink-600 bg-ink-850 px-1.5 py-1 text-xs text-ink-100">
+                {PROFILES.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
             <span className="text-xs text-ink-400">
               {entry
                 ? `Entrada às ${brt(entry.entry_time)} a ${usd(entry.entry_price)}; encerra no fechamento às ${brt(entry.exit_time)}.`

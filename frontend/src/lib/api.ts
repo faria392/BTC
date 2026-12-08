@@ -182,6 +182,9 @@ export interface PaperRow {
 
 export interface ModelMeta {
   model_id: string;
+  /** Modelo de exibição do E6 (base 5m): sempre "experimental · validação pendente". */
+  experimental?: boolean;
+  e6?: { auc?: number; ece?: number; economic?: Record<string, { trades?: number; mean_net_per_trade?: number }> } | null;
   /** Treinado com dados do período bloqueado. */
   blocked?: boolean;
   model_name: string;

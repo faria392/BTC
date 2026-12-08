@@ -88,8 +88,12 @@ def load_artifact(path: Path) -> ModelArtifact:
 def list_artifacts(models_dir: Path) -> list[dict]:
     out = []
     for p in sorted(Path(models_dir).glob("*.json")):
+        if p.name.endswith(".extremes.json"):  # metadados do modelo de extremos (E6): não é artefato de direção
+            continue
         try:
             meta = json.loads(p.read_text(encoding="utf-8"))
+            if "model_id" not in meta or "spec" not in meta:
+                continue
             meta["path"] = str(p.with_suffix(".joblib"))
             out.append(meta)
         except (OSError, json.JSONDecodeError):

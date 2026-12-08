@@ -31,6 +31,7 @@ from pathlib import Path
 
 from ..data.schema import INTERVAL_MS
 
+PROFILES = ("nenhum", "conservador", "equilibrado", "agressivo")  # rótulos experimentais; não alteram a entrada
 VERSION = "manual-entry-v2"  # v2: timeframe-base variável (5m ou 15m); v1 era só 15m
 SCOPE = "restante do candle em andamento"
 FEE_BPS = 10.0
@@ -49,7 +50,8 @@ CREATE TABLE IF NOT EXISTS manual_entries (
     click_ms INTEGER NOT NULL, entry_ms INTEGER NOT NULL, entry_price REAL NOT NULL,
     target_open_ms INTEGER NOT NULL, exit_ms INTEGER NOT NULL, predicted_direction TEXT NOT NULL,
     model_decision TEXT NOT NULL, fee_bps REAL NOT NULL, slippage_bps REAL NOT NULL, created_at_utc TEXT NOT NULL,
-    interval TEXT NOT NULL DEFAULT '15m', scope TEXT NOT NULL DEFAULT 'restante do candle em andamento'
+    interval TEXT NOT NULL DEFAULT '15m', scope TEXT NOT NULL DEFAULT 'restante do candle em andamento',
+    profile TEXT NOT NULL DEFAULT 'nenhum'
 );
 CREATE TABLE IF NOT EXISTS manual_results (
     entry_id INTEGER PRIMARY KEY REFERENCES manual_entries(id), resolved_at_utc TEXT NOT NULL,
@@ -103,7 +105,8 @@ class ManualStore:
         self._conn.executescript(SCHEMA + TRIGGERS)
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(manual_entries)")}
         for col, ddl in (("interval", "TEXT NOT NULL DEFAULT '15m'"),
-                         ("scope", "TEXT NOT NULL DEFAULT 'restante do candle em andamento'")):
+                         ("scope", "TEXT NOT NULL DEFAULT 'restante do candle em andamento'"),
+                         ("profile", "TEXT NOT NULL DEFAULT 'nenhum'")):
             if col not in cols:  # migração de bancos v1 (só 15m); ALTER não altera linhas existentes
                 self._conn.execute(f"ALTER TABLE manual_entries ADD COLUMN {col} {ddl}")
         self._lock = threading.Lock()
@@ -133,8 +136,10 @@ class ManualStore:
         return {"id": row["id"], **json.loads(row["payload_json"])}
 
     # ----------------------------------------------------------------------------------------- entrada
-    def enter(self, pid: int, client, symbol: str, wait_s: float = 5.0) -> dict:
-        """Registra a entrada (idempotente por previsão). ``client``: BinanceClient ou equivalente."""
+    def enter(self, pid: int, client, symbol: str, wait_s: float = 5.0, profile: str = "nenhum") -> dict:
+        """Registra a entrada (idempotente por previsão). ``profile``: rótulo experimental, não altera a entrada."""
+        if profile not in PROFILES:
+            raise ManualError(f"Perfil desconhecido: {profile}")
         existing = self._conn.execute("SELECT id FROM manual_entries WHERE prediction_id = ?", (pid,)).fetchone()
         if existing:
             return self.entry(int(existing["id"]))
@@ -168,10 +173,10 @@ class ManualStore:
                 with self._conn:
                     cur = self._conn.execute(
                         "INSERT INTO manual_entries (prediction_id, version, kind, click_ms, entry_ms, entry_price, target_open_ms,"
-                        " exit_ms, predicted_direction, model_decision, fee_bps, slippage_bps, created_at_utc, interval, scope)"
-                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        " exit_ms, predicted_direction, model_decision, fee_bps, slippage_bps, created_at_utc, interval, scope, profile)"
+                        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (pid, VERSION, kind, click, entry_ms, entry_px, target_open, exit_ms, predicted, pred["decision"],
-                         FEE_BPS, SLIPPAGE_BPS, datetime.now(UTC).isoformat(timespec="seconds"), interval, SCOPE))
+                         FEE_BPS, SLIPPAGE_BPS, datetime.now(UTC).isoformat(timespec="seconds"), interval, SCOPE, profile))
                     eid = int(cur.lastrowid)
             except sqlite3.IntegrityError:  # clique simultâneo: a outra requisição já gravou
                 eid = int(self._conn.execute("SELECT id FROM manual_entries WHERE prediction_id = ?", (pid,)).fetchone()["id"])
@@ -214,7 +219,7 @@ class ManualStore:
             status = "aguardando dados"
         return {
             "id": d["id"], "status": status, "kind": d["kind"], "version": d["version"],
-            "interval": d["interval"], "horizon_candles": int(pred.get("horizon", 1)), "scope": d["scope"],
+            "interval": d["interval"], "horizon_candles": int(pred.get("horizon", 1)), "scope": d["scope"], "profile": d["profile"],
             "next_full_candle_prediction_at": _iso_ms(d["exit_ms"]),
             "entry_time": _iso_ms(d["entry_ms"]), "click_time": _iso_ms(d["click_ms"]), "entry_price": d["entry_price"],
             "target_open": _iso_ms(d["target_open_ms"]), "exit_time": _iso_ms(d["exit_ms"]),
@@ -237,17 +242,26 @@ class ManualStore:
         row = self._conn.execute(self._SELECT + " WHERE e.id = ?", (eid,)).fetchone()
         return self._row(row, now_ms if now_ms is not None else int(time.time() * 1000))
 
-    def entries(self, now_ms: int, limit: int = 500, interval: str | None = None) -> list[dict]:
-        q, args = self._SELECT, []
+    def entries(self, now_ms: int, limit: int = 500, interval: str | None = None, model_id: str | None = None,
+                profile: str | None = None) -> list[dict]:
+        q, args, where = self._SELECT, [], []
         if interval:
-            q += " WHERE e.interval = ?"
+            where.append("e.interval = ?")
             args.append(interval)
+        if model_id:
+            where.append("p.model_id = ?")
+            args.append(model_id)
+        if profile:
+            where.append("e.profile = ?")
+            args.append(profile)
+        if where:
+            q += " WHERE " + " AND ".join(where)
         q += " ORDER BY e.id DESC LIMIT ?"
         return [self._row(r, now_ms) for r in self._conn.execute(q, (*args, limit))]
 
-    def summary(self, now_ms: int, interval: str | None = None) -> dict:
+    def summary(self, now_ms: int, interval: str | None = None, model_id: str | None = None, profile: str | None = None) -> dict:
         """Denominadores explícitos. Médias são por simulação; nunca soma de percentuais como carteira."""
-        es = self.entries(now_ms, limit=100_000, interval=interval)
+        es = self.entries(now_ms, limit=100_000, interval=interval, model_id=model_id, profile=profile)
         closed = [e for e in es if e["status"] == "encerrada"]
         hits = sum(e["result"]["hit"] == "acerto" for e in closed)
         misses = sum(e["result"]["hit"] == "erro" for e in closed)
@@ -265,3 +279,12 @@ class ManualStore:
             "mean_gross_per_buy": sum(e["result"]["gross"] for e in buys) / len(buys) if buys else None,
             "tracking_closed": len(closed) - len(buys),
         }
+
+
+def groups(store: ManualStore, now_ms: int, interval: str | None) -> list[dict]:
+    """Resumo por (modelo, perfil) dentro de um timeframe: estatísticas nunca se misturam."""
+    rows = store._conn.execute(
+        "SELECT DISTINCT p.model_id, e.profile FROM manual_entries e JOIN served_predictions p ON p.id = e.prediction_id"
+        + (" WHERE e.interval = ?" if interval else ""), (interval,) if interval else ()).fetchall()
+    return [{"model_id": r["model_id"], "profile": r["profile"],
+             "summary": store.summary(now_ms, interval, r["model_id"], r["profile"])} for r in rows]
