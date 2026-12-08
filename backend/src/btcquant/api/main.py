@@ -202,6 +202,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lg = ledger()
         return {"models": lg.summary(starting_capital), "chain": lg.verify_chain()}
 
+    from .sim import build_router  # paper trading com dinheiro fictício
+
+    app.include_router(build_router(s, require_client_header))
     return app
 
 

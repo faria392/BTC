@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
 import { Market } from "./pages/Market";
 import { Backtesting, MachineLearning } from "./pages/Research";
-import { Dashboard, Data, Paper, Performance, Risk, Settings } from "./pages/Other";
+import { Dashboard, Data, Performance, Risk, Settings } from "./pages/Other";
+import { PaperSim } from "./pages/PaperSim";
 
 const NAV = [
   { to: "/", label: "Dashboard" },
@@ -60,7 +61,7 @@ export default function App() {
             <Route path="/mercado" element={<Market capital={capital} />} />
             <Route path="/ml" element={<MachineLearning />} />
             <Route path="/backtesting" element={<Backtesting />} />
-            <Route path="/paper" element={<Paper capital={capital} />} />
+            <Route path="/paper" element={<PaperSim />} />
             <Route path="/risco" element={<Risk />} />
             <Route path="/performance" element={<Performance />} />
             <Route path="/dados" element={<Data />} />

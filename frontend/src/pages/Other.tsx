@@ -1,15 +1,14 @@
-import { useMemo, useState } from "react";
-import { LineChart } from "../components/LineChart";
 import { ForecastWorkspace } from "../components/ForecastWorkspace";
 import { useReport } from "../components/ReportPicker";
 import { Card, Notice, Pending, Stat, Table } from "../components/ui";
-import type { PaperRow, PaperSummary, QualityResponse } from "../lib/api";
+import type { QualityResponse } from "../lib/api";
+import { MODE_LABEL, STATUS_LABEL, type SimSessionRow } from "../lib/sim";
 import { useApi } from "../lib/useApi";
-import { brt, bps, num, pct, usd } from "../lib/format";
+import { brt, bps, num, pct } from "../lib/format";
 
 export function Dashboard({ capital }: { capital: number }) {
   const { report: r } = useReport();
-  const paper = useApi<PaperSummary>(`/paper/summary?starting_capital=${capital}`);
+  const sessions = useApi<SimSessionRow[]>("/sim/sessions");
   const prof = r?.config.primary_cost_profile ?? "";
   const best = r ? [...r.models].sort((a, b) => (b.classification.roc_auc ?? 0) - (a.classification.roc_auc ?? 0))[0] : null;
   const anySig = r?.models.some((m) => (m.by_cost[prof]?.pvalue_bonferroni ?? 1) < 0.05 && (m.by_cost[prof]?.expectancy_net ?? 0) > 0);
@@ -36,14 +35,10 @@ export function Dashboard({ capital }: { capital: number }) {
             </div>
           )}
         </Card>
-        <Card title="Paper trading" kind="hypothetical">
-          {paper.error && <Notice tone="error">{paper.error}</Notice>}
-          {paper.data && !Object.keys(paper.data.models).length && <p className="text-sm text-ink-400">Nenhuma previsão registrada ainda.</p>}
-          {paper.data && Object.keys(paper.data.models).length > 0 && (
-            <Table
-              head={["Modelo", "Previsões", "Liquidadas", "Trades", "Expectância", "Capital"]}
-              rows={Object.entries(paper.data.models).map(([k, m]) => [k, m.predictions, m.settled, m.trades, bps(m.expectancy_net), usd(m.capital)])}
-            />
+        <Card title="Paper trading (dinheiro fictício)" kind="hypothetical">
+          {!sessions.data?.length ? <p className="text-sm text-ink-400">Nenhuma sessão de simulação. Crie uma em Paper Trading.</p> : (
+            <Table head={["Sessão", "Modo", "Política", "Estado", "Candles"]}
+              rows={sessions.data.slice(0, 5).map((x) => [brt(x.created_at_utc), MODE_LABEL[x.mode], x.policy_version, STATUS_LABEL[x.status], `${x.cursor}/${x.n_candles}`])} />
           )}
         </Card>
       </div>
@@ -51,114 +46,30 @@ export function Dashboard({ capital }: { capital: number }) {
   );
 }
 
-export function Paper({ capital }: { capital: number }) {
-  const summary = useApi<PaperSummary>(`/paper/summary?starting_capital=${capital}`);
-  const rows = useApi<PaperRow[]>("/paper/predictions?limit=300");
-  const curves = useMemo(
-    () =>
-      Object.entries(summary.data?.models ?? {}).map(([k, m], i) => ({
-        name: k,
-        color: ["#a78bfa", "#5dade2", "#f5b041", "#26a69a"][i % 4],
-        data: m.equity.map((e) => ({ t: Math.floor(new Date(e.t).getTime() / 1000), v: e.capital })),
-      })),
-    [summary.data],
-  );
-  return (
-    <div className="space-y-3">
-      <Notice>
-        Previsões registradas <b>antes</b> do resultado, em ledger SQLite append-only com cadeia de hashes. Gerar registros:{" "}
-        <code>btcquant paper --model-path data/models/&lt;id&gt;.joblib</code>.
-      </Notice>
-      {summary.error && <Notice tone="error">{summary.error}</Notice>}
-      {summary.data && (
-        <Card
-          title="Resumo prospectivo"
-          kind="hypothetical"
-          actions={
-            <span className={`text-xs ${summary.data.chain.ok ? "text-up" : "text-down"}`}>
-              integridade do ledger: {summary.data.chain.ok ? "OK" : "FALHOU"} ({summary.data.chain.predictions.rows} previsões)
-            </span>
-          }
-        >
-          <Table
-            head={["Modelo", "Previsões", "Liquidadas", "Trades", "Acurácia dir.", "Acerto", "Expectância líq.", "Capital fictício", "Aviso"]}
-            rows={Object.entries(summary.data.models).map(([k, m]) => [
-              k,
-              m.predictions,
-              m.settled,
-              m.trades,
-              pct(m.directional_accuracy, 1),
-              pct(m.win_rate, 1),
-              bps(m.expectancy_net),
-              usd(m.capital),
-              m.sample_warning ?? "",
-            ])}
-          />
-          {curves.some((c) => c.data.length > 1) && (
-            <div className="mt-3">
-              <LineChart series={curves} height={220} />
-            </div>
-          )}
-        </Card>
-      )}
-      {rows.data && (
-        <Card title="Registro de previsões" kind="forecast">
-          <Table
-            head={["#", "Registrada", "Decisão (BRT)", "Modelo", "P(alta)", "μ previsto", "Decisão", "Entrada", "Saída", "Realizado", "Líquido"]}
-            rows={rows.data.map((p) => [
-              p.id,
-              brt(p.created_at_utc),
-              brt(p.decision_time_utc),
-              p.model_id.split("_")[0],
-              pct(p.p_up, 1),
-              bps(p.mu),
-              p.decision,
-              usd(p.entry_price),
-              p.exit_price == null ? "pendente" : usd(p.exit_price),
-              p.realized_logret == null ? "—" : bps(p.realized_logret),
-              p.net_return == null ? "—" : <span className={p.net_return >= 0 ? "text-up" : "text-down"}>{bps(p.net_return)}</span>,
-            ])}
-          />
-        </Card>
-      )}
-    </div>
-  );
-}
-
 export function Data() {
-  const [iv, setIv] = useState("15m");
-  const q = useApi<QualityResponse>(`/data/quality?interval=${iv}`);
+  const q = useApi<QualityResponse>("/data/quality?interval=15m");
+  const r = q.data?.report;
   return (
-    <Card
-      title="Qualidade dos dados armazenados"
-      kind="observed"
-      actions={
-        <select className="rounded border border-ink-600 bg-ink-850 px-2 py-1 text-xs" value={iv} onChange={(e) => setIv(e.target.value)}>
-          {["1m", "5m", "15m", "30m", "1h", "4h"].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      }
-    >
+    <Card title="Dados da partição autorizada (15m)" kind="observed">
       {q.error && <Notice tone="warn">{q.error}</Notice>}
-      {q.data && (
+      {r && (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Stat label="Candles" value={q.data.report.rows.toLocaleString("pt-BR")} />
-            <Stat label="Cobertura" value={pct(q.data.report.coverage, 3)} />
-            <Stat label="Ausentes" value={q.data.report.missing_candles} hint={`${q.data.report.gap_count} lacunas`} />
-            <Stat label="Duplicatas" value={q.data.report.duplicates} />
-            <Stat label="Início" value={brt(q.data.report.first_open_time)} />
-            <Stat label="Fim" value={brt(q.data.report.last_open_time)} />
-            <Stat label="OHLC inconsistente" value={q.data.report.inconsistent_high_low} />
-            <Stat label="Volume zero" value={q.data.report.zero_volume_candles} />
+            <Stat label="Candles" value={r.rows.toLocaleString("pt-BR")} />
+            <Stat label="Ausentes" value={r.missing_candles} hint={`${r.gaps.length} lacuna(s)`} />
+            <Stat label="Duplicatas" value={r.duplicates} />
+            <Stat label="OHLC inconsistente" value={r.inconsistent_ohlc} />
+            <Stat label="Início" value={brt(r.first_open_time)} />
+            <Stat label="Fim" value={brt(r.last_open_time)} />
+            <Stat label="Volume zero" value={r.zero_volume_candles} hint="tratados como ausentes" />
+            <Stat label="Fechamento antecipado" value={r.close_time_mismatch} hint="tratados como ausentes" />
           </div>
-          <Notice tone={q.data.report.ok ? "info" : "warn"}>
-            {q.data.report.ok ? "Nenhum problema encontrado." : q.data.report.issues.join(" · ")} — Fonte: Binance spot (somente candles
-            fechados). Última coleta: {brt(String(q.data.meta?.last_ingested_at_utc ?? ""))}.
+          <Notice tone={r.structurally_ok ? "info" : "warn"}>
+            {r.structurally_ok ? "Estrutura válida." : "A partição tem problemas estruturais."} Fonte: Binance spot, candles fechados antes de{" "}
+            {brt(q.data!.cutoff)}. O período de 01/12/2025 a 31/12/2026 não é lido.
           </Notice>
-          {q.data.report.gaps.length > 0 && (
-            <Table head={["Lacuna início", "fim", "candles"]} rows={q.data.report.gaps.map((g) => [brt(g.start), brt(g.end), g.missing_candles])} />
+          {r.gaps.length > 0 && (
+            <Table head={["Lacuna (início)", "Candles ausentes"]} rows={r.gaps.slice(0, 200).map((g) => [brt(g.start), g.missing_candles])} />
           )}
         </div>
       )}

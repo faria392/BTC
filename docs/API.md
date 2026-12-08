@@ -58,3 +58,8 @@ o gráfico usa a reprodução histórica. Depois do bloqueio, `fetchKlines` nunc
 **Desvio D1 (2026-12-07, decisão do usuário):** gráfico ao vivo e `POST /api/predict/latest` liberados durante o bloqueio
 (`LIVE_DISPLAY_RELEASED`). O restante acima continua valendo. Ver `docs/PREREG_E4_EXTREMES.md`, seção "Desvios".
 
+## Paper trading com dinheiro fictício (`/api/sim`)
+
+Modos sintético e replay (partição autorizada). O prospectivo fica bloqueado até 2027-01-01 e depois exige `BTCQ_PAPER_PROSPECTIVE=1`.
+Rotas, regras de execução e limitações em [PAPER_TRADING.md](PAPER_TRADING.md).
+

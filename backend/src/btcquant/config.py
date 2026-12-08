@@ -52,6 +52,16 @@ class Settings:
     def db_path(self) -> Path:
         return self.data_dir / "paper.sqlite3"
 
+    @property
+    def sim_db_path(self) -> Path:
+        """Sessões de simulação (sintético, replay e prospectivo): separado do ledger prospectivo antigo."""
+        return self.data_dir / "papersim.sqlite3"
+
+    @property
+    def paper_prospective_enabled(self) -> bool:
+        """Ativação explícita da coleta prospectiva (só vale a partir de 2027-01-01). Variável BTCQ_PAPER_PROSPECTIVE=1."""
+        return os.environ.get("BTCQ_PAPER_PROSPECTIVE", "") == "1"
+
 
 def get_settings() -> Settings:
     return Settings()

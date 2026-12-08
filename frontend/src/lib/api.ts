@@ -124,21 +124,21 @@ export interface ReportListItem {
 }
 
 export interface QualityResponse {
-  meta: Record<string, unknown> | null;
+  partition: "dev";
+  cutoff: string;
   report: {
     rows: number;
     first_open_time: string;
     last_open_time: string;
-    coverage: number;
     duplicates: number;
+    misaligned: number;
     missing_candles: number;
-    gap_count: number;
-    gaps: { start: string; end: string; missing_candles: number }[];
-    inconsistent_high_low: number;
+    gaps: { start: string; missing_candles: number }[];
+    inconsistent_ohlc: number;
+    nan_rows: number;
     zero_volume_candles: number;
-    extreme_returns_20mad: number;
-    ok: boolean;
-    issues: string[];
+    close_time_mismatch: number;
+    structurally_ok: boolean;
   };
 }
 
